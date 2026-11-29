@@ -48,7 +48,7 @@
   <ul class="results">
     {% for s in stations %}
       <li>
-        <a href="/station/{{ s.stationuuid }}">
+        <a href="{{ url_for('station', uuid=s.stationuuid) }}">
           {% if s.favicon %}
             <img src="{{ s.favicon }}" alt="" width="48" height="48" loading="lazy">
           {% else %}

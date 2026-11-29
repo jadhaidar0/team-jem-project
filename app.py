@@ -19,7 +19,7 @@ from models import db, User, Favorite
 import api_client
 from validators import validate_signup, validate_login
 from validators import (PAGE_MAX, validate_query, validate_country,
-                        validate_tag, validate_page)
+                        validate_tag, validate_page, validate_uuid)
 
 logger = logging.getLogger(__name__)
 
@@ -153,8 +153,8 @@ def search():
     has_next = len(results) > api_client.PAGE_SIZE and page < PAGE_MAX
 
     stations = results[:api_client.PAGE_SIZE]
-    for station in stations:
-        station["tag_list"] = _tag_list(station.get("tags"))
+    for item in stations:
+        item["tag_list"] = _tag_list(item.get("tags"))
 
     context.update(
         stations=stations,
@@ -163,6 +163,27 @@ def search():
         next_url=url_for("search", page=page + 1, **filters) if has_next else None,
     )
     return render_template("search.html", **context)
+
+
+# ---------- station page (Emmanuel) ---------------------------------
+@app.route("/station/<uuid>")
+def station(uuid):
+    """GET /station/<uuid>: one station with a player."""
+    station_id, error = validate_uuid(uuid)
+    if error:
+        abort(404)
+
+    data = api_client.get_station(station_id)   # ApiError -> 503 page
+    if not data:
+        abort(404)
+
+    data["tag_list"] = _tag_list(data.get("tags"))
+
+    # Count a play when the page opens (Jad may move this to when play starts).
+    # Never raises: failures are only logged.
+    api_client.register_click(station_id)
+
+    return render_template("station.html", station=data)
 
 
 # ---------- error pages ----------------------------------------------
