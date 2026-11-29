@@ -74,8 +74,11 @@ def _clean_station(raw):
 # Public API
 # --------------------------------------------------------------------------- #
 def search_stations(name="", countrycode="", tag="", page=1,
-                    order="votes", reverse=True):
+                    order="votes", reverse=True, limit=PAGE_SIZE):
     """Search stations, 30 per page. Empty filters are ignored.
+
+    `limit` defaults to PAGE_SIZE. Routes may pass PAGE_SIZE + 1 to find
+    out whether a next page exists; the offset always uses PAGE_SIZE.
 
     Returns a list of cleaned station dicts (possibly empty).
     """
@@ -83,7 +86,7 @@ def search_stations(name="", countrycode="", tag="", page=1,
     params = {
         "is_https": "true",
         "hidebroken": "true",
-        "limit": PAGE_SIZE,
+        "limit": limit,
         "offset": (page - 1) * PAGE_SIZE,
         "order": order,
         "reverse": "true" if reverse else "false",
