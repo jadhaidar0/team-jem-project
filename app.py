@@ -7,6 +7,7 @@ email + password with Flask sessions.
 
 Run locally:   flask run --debug    ->   http://127.0.0.1:5000
 """
+import logging
 import os
 from functools import wraps
 
@@ -17,6 +18,10 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from models import db, User, Favorite
 import api_client
 from validators import validate_signup, validate_login
+from validators import (PAGE_MAX, validate_query, validate_country,
+                        validate_tag, validate_page)
+
+logger = logging.getLogger(__name__)
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "dev-only-change-me")
@@ -69,19 +74,116 @@ def home():
     return render_template("home.html")
 
 
+# ---------- search (Emmanuel) ---------------------------------------
+MAX_TAGS_SHOWN = 5
+
+
+def _tag_list(tags):
+    """Turn the API's "rock,pop,news" string into ["rock", "pop", "news"]."""
+    if not tags:
+        return []
+    return [t.strip() for t in tags.split(",") if t.strip()][:MAX_TAGS_SHOWN]
+
+
 @app.route("/search")
 def search():
-    query = request.args.get("q", "").strip()
-    items = api_client.search(query) if query else []
-    return render_template("results.html", items=items, query=query)
+    """GET /search?q=&country=&tag=&page="""
+    # Raw input, used only to refill the form so the user sees what they typed.
+    form = {
+        "q": request.args.get("q", ""),
+        "country": request.args.get("country", ""),
+        "tag": request.args.get("tag", ""),
+    }
+    errors = []
+
+    # q is optional (country-only and genre-only searches are allowed),
+    # but when it is given it must pass validate_query.
+    q = None
+    if form["q"].strip():
+        q, error = validate_query(form["q"])
+        if error:
+            errors.append(error)
+
+    tag, error = validate_tag(form["tag"])
+    if error:
+        errors.append(error)
+
+    page, error = validate_page(request.args.get("page"))
+    if error:
+        errors.append(error)
+
+    # Only fetch the country allow-list when a country was actually given.
+    # If the API is down, get_countries() raises ApiError -> error page.
+    country = None
+    if form["country"].strip():
+        country, error = validate_country(form["country"], api_client.get_countries())
+        if error:
+            errors.append(error)
+
+    context = {
+        "form": form,
+        "errors": errors,
+        "stations": None,      # None = no search run; [] = searched, nothing found
+        "page": page or 1,
+        "has_next": False,
+        "prev_url": None,
+        "next_url": None,
+        "filters": {},
+    }
+
+    if errors:
+        return render_template("search.html", **context), 400
+
+    # Only the filters that were filled in; used to build pagination links.
+    filters = {k: v for k, v in (("q", q), ("country", country), ("tag", tag)) if v}
+    context["filters"] = filters
+
+    if not filters:
+        # Bare /search: show the form with a prompt, no API call.
+        return render_template("search.html", **context)
+
+    # Ask for one extra result: if it comes back, there is a next page.
+    results = api_client.search_stations(
+        name=q or "",
+        countrycode=country or "",
+        tag=tag or "",
+        page=page,
+        limit=api_client.PAGE_SIZE + 1,
+    )
+    has_next = len(results) > api_client.PAGE_SIZE and page < PAGE_MAX
+
+    stations = results[:api_client.PAGE_SIZE]
+    for station in stations:
+        station["tag_list"] = _tag_list(station.get("tags"))
+
+    context.update(
+        stations=stations,
+        has_next=has_next,
+        prev_url=url_for("search", page=page - 1, **filters) if page > 1 else None,
+        next_url=url_for("search", page=page + 1, **filters) if has_next else None,
+    )
+    return render_template("search.html", **context)
 
 
-@app.route("/item/<item_id>")
-def item(item_id):
-    data = api_client.get_item(item_id)
-    if not data:
-        abort(404)
-    return render_template("detail.html", item=data)
+# ---------- error pages ----------------------------------------------
+@app.errorhandler(api_client.ApiError)
+def handle_api_error(exc):
+    logger.error("Radio Browser API error: %s", exc)
+    return render_template(
+        "error.html",
+        status_code=503,
+        error="We couldn't reach the radio directory right now. "
+              "Please try again in a moment.",
+    ), 503
+
+
+@app.errorhandler(404)
+def handle_not_found(exc):
+    return render_template(
+        "error.html",
+        status_code=404,
+        error="We couldn't find that page or station.",
+    ), 404
 
 
 # ===================================================================

@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{#
+  search.html - plain working version (Emmanuel). Jad restyles it.
+
+  Variables passed by search() in app.py:
+    form      dict  raw q / country / tag (refills the inputs)
+    errors    list  validation messages (status 400 when not empty)
+    stations  None = no search yet, [] = no results, else list of station dicts
+              (stationuuid, name, favicon, country, countrycode, tags, tag_list, ...)
+    page      int   current page (1-50)
+    has_next  bool
+    prev_url / next_url  str or None
+    filters   dict  only the filters that were filled in
+#}
+
+{% block title %}Search stations - Radio Passport{% endblock %}
+
+{% block content %}
+<h1>Search stations</h1>
+
+<form action="{{ url_for('search') }}" method="get">
+  <label>Name
+    <input type="search" name="q" value="{{ form.q }}" maxlength="60">
+  </label>
+  <label>Country code
+    <input type="text" name="country" value="{{ form.country }}" maxlength="2" placeholder="e.g. LB">
+  </label>
+  <label>Genre
+    <input type="text" name="tag" value="{{ form.tag }}" maxlength="30" placeholder="e.g. jazz">
+  </label>
+  <button type="submit">Search</button>
+</form>
+
+{% if errors %}
+  <div class="errors" role="alert">
+    <ul>
+      {% for message in errors %}<li>{{ message }}</li>{% endfor %}
+    </ul>
+  </div>
+
+{% elif stations is none %}
+  <p>Type a station name, or pick a country or a genre.</p>
+
+{% elif not stations %}
+  <p class="empty">No stations found. Try another name, country or genre.</p>
+
+{% else %}
+  <ul class="results">
+    {% for s in stations %}
+      <li>
+        <a href="/station/{{ s.stationuuid }}">
+          {% if s.favicon %}
+            <img src="{{ s.favicon }}" alt="" width="48" height="48" loading="lazy">
+          {% else %}
+            <span class="logo-placeholder" aria-hidden="true">📻</span>
+          {% endif %}
+          <strong>{{ s.name }}</strong>
+        </a>
+        <span class="country">{{ s.country or s.countrycode or "Unknown country" }}</span>
+        {% if s.tag_list %}
+          <span class="tags">
+            {% for t in s.tag_list %}
+              <a href="{{ url_for('search', tag=t) }}">{{ t }}</a>
+            {% endfor %}
+          </span>
+        {% endif %}
+      </li>
+    {% endfor %}
+  </ul>
+
+  <nav class="pagination" aria-label="Pages">
+    {% if prev_url %}<a href="{{ prev_url }}" rel="prev">&larr; Previous</a>{% endif %}
+    <span>Page {{ page }}</span>
+    {% if next_url %}<a href="{{ next_url }}" rel="next">Next &rarr;</a>{% endif %}
+  </nav>
+{% endif %}
+{% endblock %}
