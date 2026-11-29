@@ -1,10 +1,33 @@
 {% extends "base.html" %}
+{#
+  home.html - plain start page (Emmanuel). Jad adds the roulette and the final design.
+  Variable: popular_countries = list of {"name", "iso_3166_1", "stationcount"}
+            (empty if the API is down)
+#}
+
 {% block content %}
-<h1>Find something</h1>
-<!-- TODO: change this to match your topic (e.g. "Search recipes", "Find a book") -->
+<h1>Travel the world through live radio</h1>
+
 <form class="search" action="{{ url_for('search') }}" method="get">
-  <input type="text" name="q" placeholder="Search...">
+  <input type="text" name="q" placeholder="Search stations..." maxlength="60">
   <button type="submit">Search</button>
 </form>
-<p class="hint">This starter shows sample items. Edit <code>api_client.py</code> to use your own API.</p>
+
+{% if popular_countries %}
+  <section class="popular-countries">
+    <h2>Popular countries</h2>
+    <ul>
+      {% for c in popular_countries %}
+        <li><a href="{{ url_for('country', code=c.iso_3166_1) }}">{{ c.name }}</a></li>
+      {% endfor %}
+    </ul>
+  </section>
+{% endif %}
+
+<p>
+  <a href="{{ url_for('countries') }}">All countries</a> &middot;
+  <a href="{{ url_for('genres') }}">Popular genres</a>
+</p>
+
+{# Jad: radio roulette goes here. #}
 {% endblock %}

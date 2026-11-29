@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{#
+  country.html - plain working version (Emmanuel). Jad restyles it.
+  Variables passed by country() in app.py:
+    country    dict  {"name", "iso_3166_1", "stationcount"}
+    continent  str   e.g. "Asia"
+    errors     list  validation messages (status 400 when not empty)
+    stations   list  station dicts (stationuuid, name, favicon, tag_list, ...)
+    page       int
+    has_next   bool
+    prev_url / next_url  str or None
+#}
+
+{% block title %}{{ country.name }} - Radio Passport{% endblock %}
+
+{% block content %}
+<header class="country-header">
+  <h1>{{ country.name }}</h1>
+  <p class="country-meta">
+    {{ continent }} &middot; {{ country.stationcount }} stations listed
+  </p>
+  <p><a href="{{ url_for('countries') }}">&larr; All countries</a></p>
+</header>
+
+{% if errors %}
+  <div class="errors" role="alert">
+    <ul>
+      {% for message in errors %}<li>{{ message }}</li>{% endfor %}
+    </ul>
+  </div>
+
+{% elif not stations %}
+  <p class="empty">No working stations found for {{ country.name }}.</p>
+
+{% else %}
+  <ul class="results">
+    {% for s in stations %}
+      <li>
+        <a href="{{ url_for('station', uuid=s.stationuuid) }}">
+          {% if s.favicon %}
+            <img src="{{ s.favicon }}" alt="" width="48" height="48" loading="lazy">
+          {% else %}
+            <span class="logo-placeholder" aria-hidden="true">📻</span>
+          {% endif %}
+          <strong>{{ s.name }}</strong>
+        </a>
+        {% if s.tag_list %}
+          <span class="tags">
+            {% for t in s.tag_list %}
+              <a href="{{ url_for('search', tag=t) }}">{{ t }}</a>
+            {% endfor %}
+          </span>
+        {% endif %}
+      </li>
+    {% endfor %}
+  </ul>
+
+  <nav class="pagination" aria-label="Pages">
+    {% if prev_url %}<a href="{{ prev_url }}" rel="prev">&larr; Previous</a>{% endif %}
+    <span>Page {{ page }}</span>
+    {% if next_url %}<a href="{{ next_url }}" rel="next">Next &rarr;</a>{% endif %}
+  </nav>
+{% endif %}
+{% endblock %}

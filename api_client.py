@@ -7,6 +7,7 @@ the app actually uses, so the rest of the app never touches raw API data.
 """
 
 import logging
+import time
 
 import requests
 
@@ -15,6 +16,11 @@ TIMEOUT = 5  # seconds
 HEADERS = {"User-Agent": "RadioPassport/1.0 (GIN446 Group 06)"}
 
 PAGE_SIZE = 30
+CACHE_SECONDS = 24 * 60 * 60  # country and genre lists rarely change
+
+# Countries whose stations are never shown, listed or played anywhere in the app
+# (Antarctica, Bouvet Island, French Southern Territories).
+BLOCKED_COUNTRY_CODES = {"AQ", "BV", "TF"}
 
 # Only these fields are passed on to the rest of the app.
 STATION_FIELDS = (
@@ -35,6 +41,9 @@ STATION_FIELDS = (
 )
 
 logger = logging.getLogger(__name__)
+
+# In-memory cache: key -> (time saved, data). Lives as long as the server runs.
+_cache = {}
 
 
 class ApiError(Exception):
@@ -70,6 +79,13 @@ def _clean_station(raw):
     return {field: raw.get(field) for field in STATION_FIELDS}
 
 
+def is_blocked(station):
+    """True if a station belongs to a blocked country (by code or by name)."""
+    code = (station.get("countrycode") or "").strip().upper()
+    name = (station.get("country") or "").lower()
+    return code in BLOCKED_COUNTRY_CODES or "antarctic" in name
+
+
 # --------------------------------------------------------------------------- #
 # Public API
 # --------------------------------------------------------------------------- #
@@ -99,28 +115,96 @@ def search_stations(name="", countrycode="", tag="", page=1,
         params["tag"] = tag
 
     stations = _get("stations/search", params)
-    return [_clean_station(s) for s in stations]
+    return [_clean_station(s) for s in stations if not is_blocked(s)]
+
+
+def _cached(key, loader):
+    """Return cached data for `key`, calling loader() when missing or expired.
+
+    If the API fails but an older copy exists, the older copy is used,
+    so the lists keep working during a short outage.
+    """
+    now = time.time()
+    hit = _cache.get(key)
+    if hit and now - hit[0] < CACHE_SECONDS:
+        return hit[1]
+    try:
+        data = loader()
+    except ApiError:
+        if hit:
+            logger.warning("Radio Browser unavailable, using older %s list", key)
+            return hit[1]
+        raise
+    if data:  # never cache an empty list for 24 hours
+        _cache[key] = (now, data)
+    return data
+
+
+def clear_cache():
+    """Empty the cache (useful in tests or after changing CACHE_SECONDS)."""
+    _cache.clear()
+
+
+def _load_countries():
+    raw = _get("countries", {"order": "stationcount", "reverse": "true"})
+    countries, seen = [], set()
+    for c in raw:
+        code = (c.get("iso_3166_1") or "").strip().upper()
+        name = (c.get("name") or "").strip()
+        if (len(code) != 2 or not name or code in seen
+                or code in BLOCKED_COUNTRY_CODES):
+            continue
+        seen.add(code)
+        countries.append({
+            "name": name,
+            "iso_3166_1": code,
+            "stationcount": c.get("stationcount") or 0,
+        })
+    return countries
 
 
 def get_countries():
-    """Return countries sorted by station count, most stations first.
+    """Return countries sorted by station count, most stations first (cached).
 
     Each item: {"name": str, "iso_3166_1": str, "stationcount": int}
     """
-    return _get("countries", {"order": "stationcount", "reverse": "true"})
+    return _cached("countries", _load_countries)
 
 
-def get_genres():
-    """Return the 50 most common tags (genres), most stations first.
+def popular_countries(n=8):
+    """Return the n countries with the most stations (from the cached list)."""
+    return get_countries()[:n]
 
-    Each item: {"name": str, "stationcount": int}
-    """
-    return _get("tags", {
+
+def get_country_name(code):
+    """Return the country name for a 2-letter code, or None if unknown."""
+    code = (code or "").upper()
+    for c in get_countries():
+        if c["iso_3166_1"] == code:
+            return c["name"]
+    return None
+
+
+def _load_genres():
+    raw = _get("tags", {
         "order": "stationcount",
         "reverse": "true",
         "hidebroken": "true",
         "limit": 50,
     })
+    return [
+        {"name": t["name"].strip(), "stationcount": t.get("stationcount") or 0}
+        for t in raw
+        if (t.get("name") or "").strip()
+    ]
+
+
+def get_genres():
+    """Return the 50 most common tags (genres), most stations first (cached).
+
+    Each item: {"name": str, "stationcount": int}
+    """
+    return _cached("genres", _load_genres)
 
 
 def get_station(uuid):
@@ -128,7 +212,7 @@ def get_station(uuid):
     if not uuid:
         return None
     results = _get(f"stations/byuuid/{uuid}")
-    if not results:
+    if not results or is_blocked(results[0]):
         return None
     return _clean_station(results[0])
 
@@ -152,10 +236,14 @@ def get_random_station():
     (stationuuid, name, url_resolved, favicon, country, ...), or None
     if the API returned nothing. Raises ApiError if the API is unreachable.
     """
+    # Ask for a few, so one from a blocked country can be skipped.
     stations = _get("stations/search", {
         "is_https": "true",
         "hidebroken": "true",
         "order": "random",
-        "limit": 1,
+        "limit": 5,
     })
-    return _clean_station(stations[0]) if stations else None
+    for s in stations:
+        if not is_blocked(s):
+            return _clean_station(s)
+    return None
