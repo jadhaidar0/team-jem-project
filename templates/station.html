@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{#
+  station.html - plain working version (Emmanuel). Jad restyles it.
+
+  Variable passed by station() in app.py:
+    station  dict with stationuuid, name, url_resolved, favicon, country,
+             countrycode, tags, tag_list, language, codec, bitrate, votes,
+             clickcount, lastcheckok, homepage
+#}
+
+{% block title %}{{ station.name }} - Radio Passport{% endblock %}
+
+{% block content %}
+<article class="station">
+
+  <header class="station-header">
+    {% if station.favicon %}
+      <img src="{{ station.favicon }}" alt="" width="96" height="96" loading="lazy">
+    {% else %}
+      <span class="logo-placeholder" aria-hidden="true">📻</span>
+    {% endif %}
+    <h1>{{ station.name }}</h1>
+    {% if station.country %}
+      <p class="country">
+        {% if station.countrycode %}
+          <a href="{{ url_for('search', country=station.countrycode) }}">{{ station.country }}</a>
+        {% else %}
+          {{ station.country }}
+        {% endif %}
+      </p>
+    {% endif %}
+  </header>
+
+  {% if not station.lastcheckok %}
+    <p class="warning" role="status">This station failed its last online check, so it may not play.</p>
+  {% endif %}
+
+  {# ===== PLAYER =====
+     Jad: replace this plain <audio> tag with your player.
+     Keep station.url_resolved as the stream source. #}
+  <audio controls preload="none" src="{{ station.url_resolved }}">
+    Your browser can't play this stream.
+  </audio>
+  {# ===== END PLAYER ===== #}
+
+  <dl class="details">
+    {% if station.tag_list %}
+      <dt>Genres</dt>
+      <dd>
+        {% for t in station.tag_list %}
+          <a href="{{ url_for('search', tag=t) }}">{{ t }}</a>
+        {% endfor %}
+      </dd>
+    {% endif %}
+
+    {% if station.language %}
+      <dt>Language</dt>
+      <dd>{{ station.language }}</dd>
+    {% endif %}
+
+    <dt>Quality</dt>
+    <dd>
+      {{ station.codec or "Unknown format" }}
+      {% if station.bitrate %} &middot; {{ station.bitrate }} kbps{% endif %}
+    </dd>
+
+    {% if station.homepage and (station.homepage.startswith("http://") or station.homepage.startswith("https://")) %}
+      <dt>Website</dt>
+      <dd><a href="{{ station.homepage }}" target="_blank" rel="noopener noreferrer">Visit the station's website</a></dd>
+    {% endif %}
+  </dl>
+
+  {# ===== STATION ACTIONS =====
+     Michael: "Save to favourites" and "Add to journey" buttons go in this block.
+     They can use station.stationuuid, station.name, station.countrycode
+     and station.favicon. #}
+  {% block station_actions %}{% endblock %}
+
+  <p><a href="{{ url_for('search') }}">&larr; Back to search</a></p>
+</article>
+{% endblock %}
