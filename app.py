@@ -20,6 +20,7 @@ import api_client
 from validators import validate_signup, validate_login
 from validators import (PAGE_MAX, validate_query, validate_country,
                         validate_tag, validate_page, validate_uuid)
+from continents import continent_of, group_by_continent
 
 logger = logging.getLogger(__name__)
 
@@ -71,7 +72,12 @@ def login_required(view):
 # ---------- content (from your API) --------------------------------
 @app.route("/")
 def home():
-    return render_template("home.html")
+    # The start page should still load if the API is down: just skip the list.
+    try:
+        countries = api_client.popular_countries(8)
+    except api_client.ApiError:
+        countries = []
+    return render_template("home.html", popular_countries=countries)
 
 
 # ---------- search (Emmanuel) ---------------------------------------
@@ -163,6 +169,68 @@ def search():
         next_url=url_for("search", page=page + 1, **filters) if has_next else None,
     )
     return render_template("search.html", **context)
+
+
+# ---------- countries and genres (Emmanuel) -------------------------
+@app.route("/countries")
+def countries():
+    """GET /countries: every country with its station count, grouped by continent."""
+    groups = group_by_continent(api_client.get_countries())
+    total = sum(len(members) for _, members in groups)
+    return render_template("countries.html", groups=groups, total=total)
+
+
+@app.route("/country/<code>")
+def country(code):
+    """GET /country/<code>?page=: the stations of one country, 30 per page."""
+    all_countries = api_client.get_countries()
+    code, error = validate_country(code, all_countries)
+    if error:
+        abort(404)
+    info = next(c for c in all_countries if c["iso_3166_1"] == code)
+
+    context = {
+        "country": info,                       # name, iso_3166_1, stationcount
+        "continent": continent_of(code),
+        "errors": [],
+        "stations": [],
+        "page": 1,
+        "has_next": False,
+        "prev_url": None,
+        "next_url": None,
+    }
+
+    page, error = validate_page(request.args.get("page"))
+    if error:
+        context["errors"] = [error]
+        return render_template("country.html", **context), 400
+
+    # Ask for one extra result: if it comes back, there is a next page.
+    results = api_client.search_stations(
+        countrycode=code,
+        page=page,
+        limit=api_client.PAGE_SIZE + 1,
+    )
+    has_next = len(results) > api_client.PAGE_SIZE and page < PAGE_MAX
+
+    stations = results[:api_client.PAGE_SIZE]
+    for item in stations:
+        item["tag_list"] = _tag_list(item.get("tags"))
+
+    context.update(
+        stations=stations,
+        page=page,
+        has_next=has_next,
+        prev_url=url_for("country", code=code, page=page - 1) if page > 1 else None,
+        next_url=url_for("country", code=code, page=page + 1) if has_next else None,
+    )
+    return render_template("country.html", **context)
+
+
+@app.route("/genres")
+def genres():
+    """GET /genres: the 50 most popular genres, each linking to a search."""
+    return render_template("genres.html", genres=api_client.get_genres())
 
 
 # ---------- station page (Emmanuel) ---------------------------------

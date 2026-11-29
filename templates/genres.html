@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{#
+  genres.html - plain working version (Emmanuel). Jad restyles it.
+  Variable: genres = list of {"name", "stationcount"}, most popular first (50)
+#}
+
+{% block title %}Genres - Radio Passport{% endblock %}
+
+{% block content %}
+<h1>Popular genres</h1>
+
+<ul class="genre-list">
+  {% for g in genres %}
+    <li>
+      <a href="{{ url_for('search', tag=g.name) }}">{{ g.name }}</a>
+      <span class="count">({{ g.stationcount }} stations)</span>
+    </li>
+  {% endfor %}
+</ul>
+{% endblock %}

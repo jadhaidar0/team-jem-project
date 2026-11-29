@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{#
+  countries.html - plain working version (Emmanuel). Jad restyles it.
+  Variables passed by countries() in app.py:
+    groups  list of (continent, countries) pairs, continents in a fixed order,
+            countries A to Z; each country is {"name", "iso_3166_1", "stationcount"}
+    total   int, number of countries
+#}
+
+{% block title %}Countries - Radio Passport{% endblock %}
+
+{% block content %}
+<h1>Countries</h1>
+<p>{{ total }} countries on {{ groups|length }} continents. Pick one to see its stations.</p>
+
+{# Quick links to each continent #}
+<nav class="continent-links" aria-label="Continents">
+  {% for continent, members in groups %}
+    <a href="#{{ continent|lower|replace(' ', '-') }}">{{ continent }}</a>{% if not loop.last %} &middot;{% endif %}
+  {% endfor %}
+</nav>
+
+{% for continent, members in groups %}
+  <section class="continent" id="{{ continent|lower|replace(' ', '-') }}">
+    <h2>{{ continent }} <span class="count">({{ members|length }})</span></h2>
+    <ul class="country-list">
+      {% for c in members %}
+        <li>
+          <a href="{{ url_for('country', code=c.iso_3166_1) }}">{{ c.name }}</a>
+          <span class="count">({{ c.stationcount }} stations)</span>
+        </li>
+      {% endfor %}
+    </ul>
+  </section>
+{% endfor %}
+{% endblock %}
