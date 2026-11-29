@@ -7,13 +7,22 @@ the app actually uses, so the rest of the app never touches raw API data.
 """
 
 import logging
+import random
 import time
+from urllib.parse import urlparse
 
 import requests
 
 BASE_URL = "https://de1.api.radio-browser.info/json/"
 TIMEOUT = 5  # seconds
 HEADERS = {"User-Agent": "RadioPassport/1.0 (GIN446 Group 06)"}
+
+# Backup mirrors, used when the live list (/json/servers) can't be fetched.
+FALLBACK_SERVERS = (
+    "de1.api.radio-browser.info",
+    "de2.api.radio-browser.info",
+    "fi1.api.radio-browser.info",
+)
 
 PAGE_SIZE = 30
 CACHE_SECONDS = 24 * 60 * 60  # country and genre lists rarely change
@@ -45,6 +54,10 @@ logger = logging.getLogger(__name__)
 # In-memory cache: key -> (time saved, data). Lives as long as the server runs.
 _cache = {}
 
+# The server currently in use. None = the one in BASE_URL. After a mirror
+# answers, the app keeps using that mirror until it fails too.
+_current_host = None
+
 
 class ApiError(Exception):
     """Raised when the Radio Browser API can't be reached or returns an error."""
@@ -53,25 +66,100 @@ class ApiError(Exception):
 # --------------------------------------------------------------------------- #
 # Internal helpers
 # --------------------------------------------------------------------------- #
-def _get(path, params=None):
-    """GET BASE_URL + path and return the decoded JSON.
+def _base_host():
+    """The host name in BASE_URL, e.g. "de1.api.radio-browser.info"."""
+    return urlparse(BASE_URL).hostname
 
-    Raises ApiError on timeouts, connection problems, HTTP errors
-    or invalid JSON.
+
+def _fetch(host, path, params=None):
+    """One GET to one server. Raises requests exceptions or ValueError."""
+    url = f"https://{host}/json/{path}"
+    response = requests.get(url, params=params, headers=HEADERS, timeout=TIMEOUT)
+    response.raise_for_status()
+    return response.json()
+
+
+def get_servers():
+    """Return the known mirror names: the cached live list, then the backups.
+
+    Never calls the network, so it also works while the API is down.
     """
-    url = BASE_URL + path.lstrip("/")
+    hit = _cache.get("servers")
+    live = hit[1] if hit else []
+    return list(dict.fromkeys(live + list(FALLBACK_SERVERS)))
+
+
+def _refresh_servers(host):
+    """Fetch /json/servers from a server that just worked, at most once a day.
+
+    Failures are only logged: the backup list is still there.
+    """
+    hit = _cache.get("servers")
+    if hit and time.time() - hit[0] < CACHE_SECONDS:
+        return
     try:
-        response = requests.get(url, params=params, headers=HEADERS, timeout=TIMEOUT)
-        response.raise_for_status()
-        return response.json()
-    except requests.exceptions.Timeout as exc:
-        raise ApiError(f"Radio Browser timed out after {TIMEOUT}s ({path})") from exc
-    except requests.exceptions.HTTPError as exc:
-        raise ApiError(f"Radio Browser returned HTTP {response.status_code} ({path})") from exc
-    except requests.exceptions.RequestException as exc:
-        raise ApiError(f"Could not reach Radio Browser ({path}): {exc}") from exc
-    except ValueError as exc:  # response.json() failed
-        raise ApiError(f"Radio Browser sent invalid JSON ({path})") from exc
+        raw = _fetch(host, "servers")
+    except (requests.exceptions.RequestException, ValueError) as exc:
+        logger.warning("Could not refresh the mirror list from %s: %s", host, exc)
+        return
+    names = []
+    for server in raw:
+        name = (server.get("name") or "").strip().lower()
+        # Use names, not IPs (HTTPS needs the name); skip duplicates.
+        if name.endswith(".api.radio-browser.info") and name not in names:
+            names.append(name)
+    if names:
+        _cache["servers"] = (time.time(), names)
+
+
+def _get(path, params=None):
+    """GET a Radio Browser path and return the decoded JSON.
+
+    Tries the current server first. On a timeout, a connection error or a
+    server error (HTTP 5xx), it tries every other known mirror in random
+    order and keeps using the first one that answers. Raises ApiError when
+    every server fails, or straight away on other errors (e.g. HTTP 404).
+    """
+    global _current_host
+    path = path.lstrip("/")
+    first = _current_host or _base_host()
+    host = first
+    tried = []
+    last_error = None
+
+    while True:
+        tried.append(host)
+        try:
+            data = _fetch(host, path, params)
+        except requests.exceptions.Timeout:
+            last_error = f"timed out after {TIMEOUT}s"
+        except requests.exceptions.ConnectionError:
+            last_error = "could not connect"
+        except requests.exceptions.HTTPError as exc:
+            status = exc.response.status_code if exc.response is not None else 0
+            if not 500 <= status < 600:
+                raise ApiError(f"Radio Browser returned HTTP {status} ({path})") from exc
+            last_error = f"HTTP {status}"
+        except requests.exceptions.RequestException as exc:
+            raise ApiError(f"Could not reach Radio Browser ({path}): {exc}") from exc
+        except ValueError as exc:  # response.json() failed
+            raise ApiError(f"Radio Browser sent invalid JSON ({path})") from exc
+        else:
+            if host != first:
+                logger.warning("Switched Radio Browser server: %s -> %s", first, host)
+            _current_host = host
+            if path != "servers":
+                _refresh_servers(host)
+            return data
+
+        # This server failed: pick a random mirror we haven't tried yet.
+        remaining = [h for h in get_servers() if h not in tried]
+        if not remaining:
+            raise ApiError(
+                f"All Radio Browser servers failed ({path}); last: {host} {last_error}")
+        next_host = random.choice(remaining)
+        logger.warning("Radio Browser %s failed (%s), trying %s", host, last_error, next_host)
+        host = next_host
 
 
 def _clean_station(raw):
@@ -141,8 +229,10 @@ def _cached(key, loader):
 
 
 def clear_cache():
-    """Empty the cache (useful in tests or after changing CACHE_SECONDS)."""
+    """Empty the cache and go back to the main server (useful in tests)."""
+    global _current_host
     _cache.clear()
+    _current_host = None
 
 
 def _load_countries():
