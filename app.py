@@ -15,7 +15,7 @@ from flask import (Flask, render_template, request, redirect, url_for,
                    session, flash, abort)
 from werkzeug.security import generate_password_hash, check_password_hash
 
-from models import db, User, Favorite
+from models import db, User, FavoriteStation, Journey, JourneyStop
 import api_client
 from validators import validate_signup, validate_login
 from validators import (PAGE_MAX, validate_query, validate_country,
@@ -49,15 +49,22 @@ with app.app_context():
 
 @app.context_processor
 def inject_globals():
-    """Make the logged-in user (and their favorite ids) available in templates."""
+    """Make the logged-in user and saved station IDs available in templates."""
     user = None
     favorite_ids = set()
-    if "user_id" in session:
-        user = User.query.get(session["user_id"])
-        if user:
-            favorite_ids = {f.item_id for f in user.favorites}
-    return {"current_user": user, "favorite_ids": favorite_ids}
 
+    if "user_id" in session:
+        user = db.session.get(User, session["user_id"])
+
+        if user:
+            favorite_ids = {
+                f.station_uuid for f in user.favorites
+            }
+
+    return {
+        "current_user": user,
+        "favorite_ids": favorite_ids
+    }
 
 def login_required(view):
     @wraps(view)
@@ -284,14 +291,20 @@ def handle_not_found(exc):
 # and the validators validate_signup / validate_login.
 #
 # What each route should do:
-#   signup (POST): validate the form; reject an email that already exists;
-#                  hash the password; create the User; store session["user_id"];
+#   signup (POST): validate the form;
+#                  reject an existing username;
+#                  confirm that the passwords match;
+#                  hash the password;
+#                  create the User;
+#                  store session["user_id"];
 #                  redirect home.
-#   login  (POST): validate; find the user by email; check_password_hash;
-#                  on success store session["user_id"]; else show an error.
-#   logout        : session.clear(); redirect home.
-# A worked version of favorites below shows how session["user_id"] is used.
-
+#
+#   login (POST): validate the form;
+#                 find the user by username;
+#                 verify the password hash;
+#                 store session["user_id"] on success.
+#
+#   logout: clear the session and redirect home.
 @app.route("/signup", methods=["GET", "POST"])
 def signup():
     if request.method == "POST":
@@ -314,45 +327,34 @@ def logout():
     return redirect(url_for("home"))
 
 
+
 # ---------- favorites (login required) -----------------------------
+
 @app.route("/favorites")
 @login_required
 def favorites():
-    items = Favorite.query.filter_by(user_id=session["user_id"]).all()
-    return render_template("favorites.html", favorites=items)
+    items = FavoriteStation.query.filter_by(
+        user_id=session["user_id"]
+    ).all()
+
+    return render_template(
+        "favorites.html",
+        favorites=items
+    )
 
 
 @app.route("/favorites/add", methods=["POST"])
 @login_required
 def favorites_add():
-    item_id = request.form.get("item_id", "").strip()
-    if item_id:
-        exists = Favorite.query.filter_by(
-            user_id=session["user_id"], item_id=item_id).first()
-        if exists:
-            flash("Already in your favorites.")
-        else:
-            db.session.add(Favorite(
-                user_id=session["user_id"], item_id=item_id,
-                item_title=request.form.get("item_title", ""),
-                item_image=request.form.get("item_image", "")))
-            db.session.commit()
-            flash("Saved to favorites.")
-    return redirect(request.form.get("next") or url_for("favorites"))
+    flash("Saving stations will be available soon.")
+    return redirect(url_for("favorites"))
 
 
 @app.route("/favorites/remove", methods=["POST"])
 @login_required
 def favorites_remove():
-    item_id = request.form.get("item_id", "").strip()
-    fav = Favorite.query.filter_by(
-        user_id=session["user_id"], item_id=item_id).first()
-    if fav:
-        db.session.delete(fav)
-        db.session.commit()
-        flash("Removed from favorites.")
-    return redirect(request.form.get("next") or url_for("favorites"))
-
+    flash("Removing stations will be available soon.")
+    return redirect(url_for("favorites"))
 
 if __name__ == "__main__":
     app.run(debug=True)
