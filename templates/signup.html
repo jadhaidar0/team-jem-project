@@ -9,10 +9,12 @@
 <form method="post" action="{{ url_for('signup') }}" novalidate class="auth">
 
   <label>Username
-    <input type="text" name="username"
-           value="{{ data.get('username','') }}"
-           minlength="3" maxlength="20"
-           autocomplete="username" required>
+    <input type="text"
+       name="username"
+       value="{{ data.get('username', '') }}"
+       minlength="3"
+       autocomplete="username"
+       required>
   </label>
 
   {% if errors.get('username') %}
