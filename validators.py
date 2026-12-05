@@ -13,7 +13,7 @@ Usage in a route:
 """
 
 import uuid
-
+import re
 QUERY_MIN_LENGTH = 1
 QUERY_MAX_LENGTH = 60
 TAG_MAX_LENGTH = 30
@@ -115,3 +115,48 @@ def validate_uuid(value):
 
 
 # Michael: account, favourite and journey validators go below, same (value, error) style
+
+def validate_username(username):
+    if not isinstance(username, str):
+        return False
+
+    if not re.fullmatch(r"[A-Za-z0-9_]{3,20}", username):
+        return False
+
+    return True
+
+
+def validate_password(password):
+    if not isinstance(password, str):
+        return False
+
+    if len(password) < 8:
+        return False
+
+    if not re.search(r"[0-9]", password):
+        return False
+
+    if not re.search(r"[!@#$%^&*()_+\-={}\[\]:;\"'<>,.?/\\|`~]", password):
+        return False
+
+    return True
+
+
+def validate_signup(username, password):
+    if not validate_username(username):
+        return False, "Username must contain 3 to 20 letters, numbers or underscores."
+
+    if not validate_password(password):
+        return False, "Password must contain at least 8 characters, one number and one special character."
+
+    return True, None
+
+
+def validate_login(username, password):
+    if not validate_username(username):
+        return False, "Invalid username."
+
+    if not validate_password(password):
+        return False, "Invalid password."
+
+    return True, None
