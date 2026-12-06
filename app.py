@@ -1,12 +1,13 @@
-"""
-<YOUR PROJECT NAME> -- a Flask web app (team project starter).
 
-Content comes from an external API (see api_client.py). The only data stored
-is user accounts and their favorites (see models.py). Authentication is
-email + password with Flask sessions.
+"""Flask radio station application.
 
-Run locally:   flask run --debug    ->   http://127.0.0.1:5000
+Radio content comes from api_client.py. The database stores user accounts,
+favorite stations, journeys and journey stops. Authentication uses usernames
+and passwords with Flask sessions.
+
+Run locally: python -m flask run --debug
 """
+
 import logging
 import os
 from functools import wraps
@@ -14,6 +15,7 @@ from functools import wraps
 from flask import (Flask, render_template, request, redirect, url_for,
                    session, flash, abort)
 from werkzeug.security import generate_password_hash, check_password_hash
+from sqlalchemy.exc import IntegrityError
 
 from models import db, User, FavoriteStation, Journey, JourneyStop
 import api_client
@@ -30,19 +32,28 @@ app.secret_key = os.environ.get("SECRET_KEY", "dev-only-change-me")
 
 def database_uri():
     """PostgreSQL on Render (DATABASE_URL), else a local SQLite file."""
+
     url = os.environ.get("DATABASE_URL")
+
     if url:
         if url.startswith("postgres://"):
             url = url.replace("postgres://", "postgresql://", 1)
+
         if url.startswith("postgresql://"):
-            url = url.replace("postgresql://", "postgresql+psycopg2://", 1)
+            url = url.replace(
+                "postgresql://", "postgresql+psycopg2://", 1
+            )
+
         return url
+
     return "sqlite:///" + os.path.abspath("app.db")
 
 
 app.config["SQLALCHEMY_DATABASE_URI"] = database_uri()
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+
 db.init_app(app)
+
 with app.app_context():
     db.create_all()
 
@@ -50,6 +61,7 @@ with app.app_context():
 @app.context_processor
 def inject_globals():
     """Make the logged-in user and saved station IDs available in templates."""
+
     user = None
     favorite_ids = set()
 
@@ -66,77 +78,104 @@ def inject_globals():
         "favorite_ids": favorite_ids
     }
 
+
 def login_required(view):
     @wraps(view)
     def wrapped(*args, **kwargs):
-        if "user_id" not in session:
+
+        user_id = session.get("user_id")
+
+        if user_id is None or db.session.get(User, user_id) is None:
+            session.clear()
             flash("Please log in first.")
             return redirect(url_for("login"))
+
         return view(*args, **kwargs)
+
     return wrapped
 
 
 # ---------- content (from your API) --------------------------------
+
 @app.route("/")
 def home():
-    # The start page should still load if the API is down: just skip the list.
+    # The start page should still load if the API is down.
+
     try:
         countries = api_client.popular_countries(8)
+
     except api_client.ApiError:
         countries = []
-    return render_template("home.html", popular_countries=countries)
+
+    return render_template(
+        "home.html",
+        popular_countries=countries
+    )
 
 
 # ---------- search (Emmanuel) ---------------------------------------
+
 MAX_TAGS_SHOWN = 5
 
 
 def _tag_list(tags):
-    """Turn the API's "rock,pop,news" string into ["rock", "pop", "news"]."""
+    """Turn the API's 'rock,pop,news' string into a list."""
+
     if not tags:
         return []
-    return [t.strip() for t in tags.split(",") if t.strip()][:MAX_TAGS_SHOWN]
+
+    return [
+        t.strip() for t in tags.split(",") if t.strip()
+    ][:MAX_TAGS_SHOWN]
 
 
 @app.route("/search")
 def search():
     """GET /search?q=&country=&tag=&page="""
-    # Raw input, used only to refill the form so the user sees what they typed.
+
     form = {
         "q": request.args.get("q", ""),
         "country": request.args.get("country", ""),
         "tag": request.args.get("tag", ""),
     }
+
     errors = []
 
-    # q is optional (country-only and genre-only searches are allowed),
-    # but when it is given it must pass validate_query.
+    # Search query is optional.
     q = None
+
     if form["q"].strip():
         q, error = validate_query(form["q"])
+
         if error:
             errors.append(error)
 
     tag, error = validate_tag(form["tag"])
+
     if error:
         errors.append(error)
 
     page, error = validate_page(request.args.get("page"))
+
     if error:
         errors.append(error)
 
-    # Only fetch the country allow-list when a country was actually given.
-    # If the API is down, get_countries() raises ApiError -> error page.
+    # Only fetch countries if a country was provided.
     country = None
+
     if form["country"].strip():
-        country, error = validate_country(form["country"], api_client.get_countries())
+        country, error = validate_country(
+            form["country"],
+            api_client.get_countries()
+        )
+
         if error:
             errors.append(error)
 
     context = {
         "form": form,
         "errors": errors,
-        "stations": None,      # None = no search run; [] = searched, nothing found
+        "stations": None,
         "page": page or 1,
         "has_next": False,
         "prev_url": None,
@@ -145,17 +184,26 @@ def search():
     }
 
     if errors:
-        return render_template("search.html", **context), 400
+        return render_template(
+            "search.html", **context
+        ), 400
 
-    # Only the filters that were filled in; used to build pagination links.
-    filters = {k: v for k, v in (("q", q), ("country", country), ("tag", tag)) if v}
+    filters = {
+        k: v for k, v in (
+            ("q", q),
+            ("country", country),
+            ("tag", tag)
+        ) if v
+    }
+
     context["filters"] = filters
 
     if not filters:
-        # Bare /search: show the form with a prompt, no API call.
-        return render_template("search.html", **context)
+        return render_template(
+            "search.html", **context
+        )
 
-    # Ask for one extra result: if it comes back, there is a next page.
+    # Fetch one additional result to detect the next page.
     results = api_client.search_stations(
         name=q or "",
         countrycode=country or "",
@@ -163,41 +211,72 @@ def search():
         page=page,
         limit=api_client.PAGE_SIZE + 1,
     )
-    has_next = len(results) > api_client.PAGE_SIZE and page < PAGE_MAX
+
+    has_next = (
+        len(results) > api_client.PAGE_SIZE
+        and page < PAGE_MAX
+    )
 
     stations = results[:api_client.PAGE_SIZE]
+
     for item in stations:
         item["tag_list"] = _tag_list(item.get("tags"))
 
     context.update(
         stations=stations,
         has_next=has_next,
-        prev_url=url_for("search", page=page - 1, **filters) if page > 1 else None,
-        next_url=url_for("search", page=page + 1, **filters) if has_next else None,
+        prev_url=url_for(
+            "search", page=page - 1, **filters
+        ) if page > 1 else None,
+        next_url=url_for(
+            "search", page=page + 1, **filters
+        ) if has_next else None,
     )
+
     return render_template("search.html", **context)
 
 
 # ---------- countries and genres (Emmanuel) -------------------------
+
 @app.route("/countries")
 def countries():
-    """GET /countries: every country with its station count, grouped by continent."""
-    groups = group_by_continent(api_client.get_countries())
-    total = sum(len(members) for _, members in groups)
-    return render_template("countries.html", groups=groups, total=total)
+    """Display countries grouped by continent."""
+
+    groups = group_by_continent(
+        api_client.get_countries()
+    )
+
+    total = sum(
+        len(members) for _, members in groups
+    )
+
+    return render_template(
+        "countries.html",
+        groups=groups,
+        total=total
+    )
 
 
 @app.route("/country/<code>")
 def country(code):
-    """GET /country/<code>?page=: the stations of one country, 30 per page."""
+    """Display radio stations for one country."""
+
     all_countries = api_client.get_countries()
-    code, error = validate_country(code, all_countries)
+
+    code, error = validate_country(
+        code, all_countries
+    )
+
     if error:
         abort(404)
-    info = next(c for c in all_countries if c["iso_3166_1"] == code)
+
+    info = next(
+        c for c in all_countries
+        if c["iso_3166_1"] == code
+    )
 
     context = {
-        "country": info,                       # name, iso_3166_1, stationcount
+        "country": info,
         "continent": continent_of(code),
         "errors": [],
         "stations": [],
@@ -207,64 +286,100 @@ def country(code):
         "next_url": None,
     }
 
-    page, error = validate_page(request.args.get("page"))
+    page, error = validate_page(
+        request.args.get("page")
+    )
+
     if error:
         context["errors"] = [error]
-        return render_template("country.html", **context), 400
 
-    # Ask for one extra result: if it comes back, there is a next page.
+        return render_template(
+            "country.html", **context
+        ), 400
+
     results = api_client.search_stations(
         countrycode=code,
         page=page,
         limit=api_client.PAGE_SIZE + 1,
     )
-    has_next = len(results) > api_client.PAGE_SIZE and page < PAGE_MAX
+
+    has_next = (
+        len(results) > api_client.PAGE_SIZE
+        and page < PAGE_MAX
+    )
 
     stations = results[:api_client.PAGE_SIZE]
+
     for item in stations:
-        item["tag_list"] = _tag_list(item.get("tags"))
+        item["tag_list"] = _tag_list(
+            item.get("tags")
+        )
 
     context.update(
         stations=stations,
         page=page,
         has_next=has_next,
-        prev_url=url_for("country", code=code, page=page - 1) if page > 1 else None,
-        next_url=url_for("country", code=code, page=page + 1) if has_next else None,
+        prev_url=url_for(
+            "country", code=code, page=page - 1
+        ) if page > 1 else None,
+        next_url=url_for(
+            "country", code=code, page=page + 1
+        ) if has_next else None,
     )
-    return render_template("country.html", **context)
+
+    return render_template(
+        "country.html", **context
+    )
 
 
 @app.route("/genres")
 def genres():
-    """GET /genres: the 50 most popular genres, each linking to a search."""
-    return render_template("genres.html", genres=api_client.get_genres())
+    """Display the most popular radio genres."""
+
+    return render_template(
+        "genres.html",
+        genres=api_client.get_genres()
+    )
 
 
 # ---------- station page (Emmanuel) ---------------------------------
+
 @app.route("/station/<uuid>")
 def station(uuid):
-    """GET /station/<uuid>: one station with a player."""
+    """Display one radio station with a player."""
+
     station_id, error = validate_uuid(uuid)
+
     if error:
         abort(404)
 
-    data = api_client.get_station(station_id)   # ApiError -> 503 page
+    data = api_client.get_station(station_id)
+
     if not data:
         abort(404)
 
-    data["tag_list"] = _tag_list(data.get("tags"))
+    data["tag_list"] = _tag_list(
+        data.get("tags")
+    )
 
-    # Count a play when the page opens (Jad may move this to when play starts).
-    # Never raises: failures are only logged.
+    # Count a play when the station page opens.
     api_client.register_click(station_id)
 
-    return render_template("station.html", station=data)
+    return render_template(
+        "station.html",
+        station=data
+    )
 
 
 # ---------- error pages ----------------------------------------------
+
 @app.errorhandler(api_client.ApiError)
 def handle_api_error(exc):
-    logger.error("Radio Browser API error: %s", exc)
+
+    logger.error(
+        "Radio Browser API error: %s", exc
+    )
+
     return render_template(
         "error.html",
         status_code=503,
@@ -275,6 +390,7 @@ def handle_api_error(exc):
 
 @app.errorhandler(404)
 def handle_not_found(exc):
+
     return render_template(
         "error.html",
         status_code=404,
@@ -283,56 +399,193 @@ def handle_not_found(exc):
 
 
 # ===================================================================
-# AUTHENTICATION  --  YOU BUILD THIS (sign-up, log-in, log-out, sessions)
+# AUTHENTICATION - Michael
 # ===================================================================
-# This is YOUR work. The routes below are stubs. Implement them using what
-# you learned in the "Sessions & Login" slides. Tools already imported for
-# you at the top: generate_password_hash, check_password_hash, session,
-# and the validators validate_signup / validate_login.
-#
-# What each route should do:
-#   signup (POST): validate the form;
-#                  reject an existing username;
-#                  confirm that the passwords match;
-#                  hash the password;
-#                  create the User;
-#                  store session["user_id"];
-#                  redirect home.
-#
-#   login (POST): validate the form;
-#                 find the user by username;
-#                 verify the password hash;
-#                 store session["user_id"] on success.
-#
-#   logout: clear the session and redirect home.
+
+
+# ---------- Signup -------------------------------------------------
+
 @app.route("/signup", methods=["GET", "POST"])
 def signup():
-    if request.method == "POST":
-        # TODO: implement sign-up (see the Sessions & Login slides).
-        pass
-    return render_template("signup.html", errors={}, data={})
 
+    errors = {}
+    data = {}
+
+    if request.method == "POST":
+
+        username = request.form.get(
+            "username", ""
+        ).strip()
+
+        password = request.form.get(
+            "password", ""
+        )
+
+        confirm = request.form.get(
+            "confirm", ""
+        )
+
+        data["username"] = username
+
+        # Validate username and password.
+        valid, error = validate_signup(
+            username, password
+        )
+
+        if not valid:
+
+            if error.startswith("Username"):
+                errors["username"] = error
+
+            else:
+                errors["password"] = error
+
+        # Check that both passwords match.
+        if password != confirm:
+            errors["confirm"] = "Passwords do not match."
+
+        # Check whether the username already exists.
+        if "username" not in errors:
+
+            existing_user = User.query.filter_by(
+                username=username
+            ).first()
+
+            if existing_user:
+                errors["username"] = "Username already exists."
+
+        # Redisplay the signup form if validation fails.
+        if errors:
+
+            return render_template(
+                "signup.html",
+                errors=errors,
+                data=data
+            ), 400
+
+        # Create a new user with a securely hashed password.
+        new_user = User(
+            username=username,
+            password_hash=generate_password_hash(password)
+        )
+
+        # Save the new user to the database.
+        try:
+
+            db.session.add(new_user)
+            db.session.commit()
+
+        except IntegrityError:
+
+            db.session.rollback()
+
+            errors["username"] = "Unable to create account."
+
+            return render_template(
+                "signup.html",
+                errors=errors,
+                data=data
+            ), 400
+
+        # Automatically log in the new user.
+        session.clear()
+        session["user_id"] = new_user.id
+
+        flash("Account created successfully!")
+
+        return redirect(url_for("home"))
+
+    return render_template(
+        "signup.html",
+        errors=errors,
+        data=data
+    )
+
+
+# ---------- Login --------------------------------------------------
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
+
+    errors = {}
+    data = {}
+
     if request.method == "POST":
-        # TODO: implement log-in (see the Sessions & Login slides).
-        pass
-    return render_template("login.html", errors={}, data={})
+
+        username = request.form.get(
+            "username", ""
+        ).strip()
+
+        password = request.form.get(
+            "password", ""
+        )
+
+        data["username"] = username
+
+        # Validate the submitted login information.
+        valid, error = validate_login(
+            username, password
+        )
+
+        if not valid:
+
+            errors["password"] = "Invalid username or password."
+
+            return render_template(
+                "login.html",
+                errors=errors,
+                data=data
+            ), 400
+
+        # Find the user by username.
+        user = User.query.filter_by(
+            username=username
+        ).first()
+
+        # Verify the user's password.
+        if user is None or not check_password_hash(
+            user.password_hash, password
+        ):
+
+            errors["password"] = "Invalid username or password."
+
+            return render_template(
+                "login.html",
+                errors=errors,
+                data=data
+            ), 400
+
+        # Create an authenticated session.
+        session.clear()
+        session["user_id"] = user.id
+
+        flash("Logged in successfully!")
+
+        return redirect(url_for("home"))
+
+    return render_template(
+        "login.html",
+        errors=errors,
+        data=data
+    )
 
 
-@app.route("/logout")
+# ---------- Logout -------------------------------------------------
+
+@app.route("/logout", methods=["POST"])
 def logout():
-    # TODO: end the session (hint: session.clear()), then redirect home.
+
+    session.clear()
+
     return redirect(url_for("home"))
 
 
-
-# ---------- favorites (login required) -----------------------------
+# ---------- Favorites (login required) -----------------------------
 
 @app.route("/favorites")
 @login_required
 def favorites():
+
     items = FavoriteStation.query.filter_by(
         user_id=session["user_id"]
     ).all()
@@ -346,15 +599,22 @@ def favorites():
 @app.route("/favorites/add", methods=["POST"])
 @login_required
 def favorites_add():
+
     flash("Saving stations will be available soon.")
+
     return redirect(url_for("favorites"))
 
 
 @app.route("/favorites/remove", methods=["POST"])
 @login_required
 def favorites_remove():
+
     flash("Removing stations will be available soon.")
+
     return redirect(url_for("favorites"))
+
+
+# ---------- Start application --------------------------------------
 
 if __name__ == "__main__":
     app.run(debug=True)
