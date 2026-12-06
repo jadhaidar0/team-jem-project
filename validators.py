@@ -160,3 +160,31 @@ def validate_login(username, password):
         return False, "Invalid password."
 
     return True, None
+
+def validate_note(note):
+    """Validate a favorite station note."""
+
+    if not isinstance(note, str):
+        return None, "Invalid note."
+
+    note = note.strip()
+
+    if len(note) > 300:
+        return None, "Note must not exceed 300 characters."
+
+    return note, None
+def validate_rating(rating):
+    """Validate an optional rating from 1 to 5."""
+
+    if rating is None or rating == "":
+        return None, None
+
+    if not isinstance(rating, str):
+        return None, "Invalid rating."
+
+    rating = rating.strip()
+
+    if rating not in ("1", "2", "3", "4", "5"):
+        return None, "Rating must be between 1 and 5."
+
+    return int(rating), None

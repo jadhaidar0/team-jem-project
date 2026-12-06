@@ -19,7 +19,12 @@ from sqlalchemy.exc import IntegrityError
 
 from models import db, User, FavoriteStation, Journey, JourneyStop
 import api_client
-from validators import validate_signup, validate_login
+from validators import (
+    validate_signup,
+    validate_login,
+    validate_note,
+    validate_rating
+)
 from validators import (PAGE_MAX, validate_query, validate_country,
                         validate_tag, validate_page, validate_uuid)
 from continents import continent_of, group_by_continent
@@ -582,12 +587,15 @@ def logout():
 
 # ---------- Favorites (login required) -----------------------------
 
+
 @app.route("/favorites")
 @login_required
 def favorites():
 
     items = FavoriteStation.query.filter_by(
         user_id=session["user_id"]
+    ).order_by(
+        FavoriteStation.id.desc()
     ).all()
 
     return render_template(
@@ -596,22 +604,157 @@ def favorites():
     )
 
 
+
 @app.route("/favorites/add", methods=["POST"])
 @login_required
 def favorites_add():
 
-    flash("Saving stations will be available soon.")
+    station_uuid = request.form.get("station_uuid", "")
+
+    # Validate the station UUID.
+    station_uuid, error = validate_uuid(station_uuid)
+
+    if error:
+        abort(404)
+
+    # Check whether the station is already saved.
+    existing = FavoriteStation.query.filter_by(
+        user_id=session["user_id"],
+        station_uuid=station_uuid
+    ).first()
+
+    if existing is not None:
+        flash("This station is already in your favorites.")
+        return redirect(url_for("favorites"))
+
+    # Verify that the station exists in the API.
+    station_data = api_client.get_station(station_uuid)
+
+    if not station_data:
+        abort(404)
+
+    # Create a new favorite station.
+    favorite = FavoriteStation(
+        user_id=session["user_id"],
+        station_uuid=station_uuid,
+        station_name=(
+            station_data.get("name") or "Unknown station"
+        )[:255],
+        country_code=(
+            station_data.get("countrycode") or ""
+        )[:2],
+        favicon=station_data.get("favicon") or "",
+        note="",
+        rating=None
+    )
+
+    # Save the station to the database.
+    try:
+        db.session.add(favorite)
+        db.session.commit()
+
+    except IntegrityError:
+        db.session.rollback()
+
+        existing = FavoriteStation.query.filter_by(
+            user_id=session["user_id"],
+            station_uuid=station_uuid
+        ).first()
+
+        if existing is not None:
+            flash("This station is already in your favorites.")
+            return redirect(url_for("favorites"))
+
+        raise
+
+    flash("Station added to your favorites successfully!")
 
     return redirect(url_for("favorites"))
+
+
 
 
 @app.route("/favorites/remove", methods=["POST"])
 @login_required
 def favorites_remove():
 
-    flash("Removing stations will be available soon.")
+    station_uuid = request.form.get("station_uuid", "")
+
+    station_uuid, error = validate_uuid(station_uuid)
+
+    if error:
+        abort(404)
+
+    favorite = FavoriteStation.query.filter_by(
+        user_id=session["user_id"],
+        station_uuid=station_uuid
+    ).first_or_404()
+
+    db.session.delete(favorite)
+    db.session.commit()
+
+    flash("Station removed from your favorites.")
 
     return redirect(url_for("favorites"))
+
+@app.route("/favorites/<int:favorite_id>/edit", methods=["POST"])
+@login_required
+def favorites_edit(favorite_id):
+
+    # Retrieve a favorite belonging to the current user.
+    favorite = FavoriteStation.query.filter_by(
+        id=favorite_id,
+        user_id=session["user_id"]
+    ).first_or_404()
+
+    # Retrieve the submitted information.
+    note = request.form.get("note", "")
+    rating = request.form.get("rating", "")
+
+    # Validate the note and rating.
+    note, note_error = validate_note(note)
+    rating, rating_error = validate_rating(rating)
+
+    # Handle validation errors.
+    if note_error or rating_error:
+
+        errors = {}
+
+        if note_error:
+            errors["note"] = note_error
+            flash(note_error)
+
+        if rating_error:
+            errors["rating"] = rating_error
+            flash(rating_error)
+
+        items = FavoriteStation.query.filter_by(
+            user_id=session["user_id"]
+        ).order_by(
+            FavoriteStation.id.desc()
+        ).all()
+
+        return render_template(
+            "favorites.html",
+            favorites=items,
+            edit_errors=errors,
+            edit_id=favorite.id,
+            edit_data={
+                "note": request.form.get("note", ""),
+                "rating": request.form.get("rating", "")
+            }
+        ), 400
+
+    # Update the favorite.
+    favorite.note = note
+    favorite.rating = rating
+
+    db.session.commit()
+
+    flash("Favorite updated successfully!")
+
+    return redirect(url_for("favorites"))
+
 
 
 # ---------- Start application --------------------------------------

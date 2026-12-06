@@ -1,0 +1,42 @@
+
+{% if current_user %}
+
+  {% if station.stationuuid in favorite_ids %}
+
+    <form method="post"
+          action="{{ url_for('favorites_remove') }}">
+
+      <input type="hidden"
+             name="station_uuid"
+             value="{{ station.stationuuid }}">
+
+      <button type="submit">
+        Remove from Favorites
+      </button>
+
+    </form>
+
+  {% else %}
+
+    <form method="post"
+          action="{{ url_for('favorites_add') }}">
+
+      <input type="hidden"
+             name="station_uuid"
+             value="{{ station.stationuuid }}">
+
+      <button type="submit">
+        Add to Favorites
+      </button>
+
+    </form>
+
+  {% endif %}
+
+{% else %}
+
+  <a href="{{ url_for('login') }}">
+    Log in to save this station
+  </a>
+
+{% endif %}

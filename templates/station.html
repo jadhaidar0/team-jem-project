@@ -1,3 +1,4 @@
+
 {% extends "base.html" %}
 {#
   station.html - plain working version (Emmanuel). Jad restyles it.
@@ -19,7 +20,9 @@
     {% else %}
       <span class="logo-placeholder" aria-hidden="true">📻</span>
     {% endif %}
+
     <h1>{{ station.name }}</h1>
+
     {% if station.country %}
       <p class="country">
         {% if station.countrycode %}
@@ -38,12 +41,15 @@
   {# ===== PLAYER =====
      Jad: replace this plain <audio> tag with your player.
      Keep station.url_resolved as the stream source. #}
+
   <audio controls preload="none" src="{{ station.url_resolved }}">
     Your browser can't play this stream.
   </audio>
+
   {# ===== END PLAYER ===== #}
 
   <dl class="details">
+
     {% if station.tag_list %}
       <dt>Genres</dt>
       <dd>
@@ -68,14 +74,20 @@
       <dt>Website</dt>
       <dd><a href="{{ station.homepage }}" target="_blank" rel="noopener noreferrer">Visit the station's website</a></dd>
     {% endif %}
+
   </dl>
 
   {# ===== STATION ACTIONS =====
-     Michael: "Save to favourites" and "Add to journey" buttons go in this block.
-     They can use station.stationuuid, station.name, station.countrycode
-     and station.favicon. #}
-  {% block station_actions %}{% endblock %}
+     Michael: Favorites and Journeys functionality.
+     Shared station actions are included below. #}
+
+  {% block station_actions %}
+    {% include "_station_actions.html" %}
+  {% endblock %}
+
+  {# ===== END STATION ACTIONS ===== #}
 
   <p><a href="{{ url_for('search') }}">&larr; Back to search</a></p>
+
 </article>
 {% endblock %}
