@@ -15,6 +15,7 @@
       
       {% if current_user %}
         <a href="{{ url_for('favorites') }}">My Favorites</a>
+        <a href="{{ url_for('journeys') }}">My Journeys</a>
         <span class="who">{{ current_user.username }}</span>
 
         <form method="post" action="{{ url_for('logout') }}">

@@ -23,7 +23,10 @@ from validators import (
     validate_signup,
     validate_login,
     validate_note,
-    validate_rating
+    validate_rating,
+    validate_journey_title,
+    validate_journey_description,
+    validate_move_direction
 )
 from validators import (PAGE_MAX, validate_query, validate_country,
                         validate_tag, validate_page, validate_uuid)
@@ -65,25 +68,34 @@ with app.app_context():
 
 @app.context_processor
 def inject_globals():
-    """Make the logged-in user and saved station IDs available in templates."""
 
     user = None
     favorite_ids = set()
+    user_journeys = []
 
     if "user_id" in session:
-        user = db.session.get(User, session["user_id"])
+
+        user = db.session.get(
+            User, session["user_id"]
+        )
 
         if user:
+
             favorite_ids = {
                 f.station_uuid for f in user.favorites
             }
 
+            user_journeys = Journey.query.filter_by(
+                user_id=user.id
+            ).order_by(
+                Journey.id.desc()
+            ).all()
+
     return {
         "current_user": user,
-        "favorite_ids": favorite_ids
+        "favorite_ids": favorite_ids,
+        "user_journeys": user_journeys
     }
-
-
 def login_required(view):
     @wraps(view)
     def wrapped(*args, **kwargs):
@@ -754,6 +766,373 @@ def favorites_edit(favorite_id):
     flash("Favorite updated successfully!")
 
     return redirect(url_for("favorites"))
+
+
+# ---------- Journeys (login required) -----------------------------
+
+
+@app.route("/journeys")
+@login_required
+def journeys():
+
+    items = Journey.query.filter_by(
+        user_id=session["user_id"]
+    ).order_by(
+        Journey.id.desc()
+    ).all()
+
+    return render_template(
+        "journeys.html",
+        journeys=items,
+        errors={},
+        data={}
+    )
+
+@app.route("/journeys/create", methods=["POST"])
+@login_required
+def journeys_create():
+
+    errors = {}
+
+    raw_title = request.form.get("title", "")
+    raw_description = request.form.get("description", "")
+
+    title, title_error = validate_journey_title(raw_title)
+
+    description, description_error = (
+        validate_journey_description(raw_description)
+    )
+
+    if title_error:
+        errors["title"] = title_error
+
+    if description_error:
+        errors["description"] = description_error
+
+    if errors:
+
+        items = Journey.query.filter_by(
+            user_id=session["user_id"]
+        ).order_by(
+            Journey.id.desc()
+        ).all()
+
+        return render_template(
+            "journeys.html",
+            journeys=items,
+            errors=errors,
+            data={
+                "title": raw_title,
+                "description": raw_description
+            }
+        ), 400
+
+    journey = Journey(
+        user_id=session["user_id"],
+        title=title,
+        description=description
+    )
+
+    db.session.add(journey)
+    db.session.commit()
+
+    flash("Journey created successfully!")
+
+    return redirect(
+        url_for("journey_detail", journey_id=journey.id)
+    )
+
+@app.route("/journeys/<int:journey_id>")
+@login_required
+def journey_detail(journey_id):
+
+    journey = Journey.query.filter_by(
+        id=journey_id,
+        user_id=session["user_id"]
+    ).first_or_404()
+
+    stops = JourneyStop.query.filter_by(
+        journey_id=journey.id
+    ).order_by(
+        JourneyStop.position.asc(),
+        JourneyStop.id.asc()
+    ).all()
+
+    return render_template(
+        "journey.html",
+        journey=journey,
+        stops=stops,
+        errors={},
+        data={
+            "title": journey.title,
+            "description": journey.description or ""
+        }
+    )
+
+@app.route("/journeys/<int:journey_id>/edit", methods=["POST"])
+@login_required
+def journeys_edit(journey_id):
+
+    journey = Journey.query.filter_by(
+        id=journey_id,
+        user_id=session["user_id"]
+    ).first_or_404()
+
+    errors = {}
+
+    raw_title = request.form.get("title", "")
+    raw_description = request.form.get("description", "")
+
+    title, title_error = validate_journey_title(raw_title)
+
+    description, description_error = (
+        validate_journey_description(raw_description)
+    )
+
+    if title_error:
+        errors["title"] = title_error
+
+    if description_error:
+        errors["description"] = description_error
+
+    if errors:
+
+        stops = JourneyStop.query.filter_by(
+            journey_id=journey.id
+        ).order_by(
+            JourneyStop.position.asc(),
+            JourneyStop.id.asc()
+        ).all()
+
+        return render_template(
+            "journey.html",
+            journey=journey,
+            stops=stops,
+            errors=errors,
+            data={
+                "title": raw_title,
+                "description": raw_description
+            }
+        ), 400
+
+    journey.title = title
+    journey.description = description
+
+    db.session.commit()
+
+    flash("Journey updated successfully!")
+
+    return redirect(
+        url_for("journey_detail", journey_id=journey.id)
+    )
+
+@app.route("/journeys/<int:journey_id>/delete", methods=["POST"])
+@login_required
+def journeys_delete(journey_id):
+
+    journey = Journey.query.filter_by(
+        id=journey_id,
+        user_id=session["user_id"]
+    ).first_or_404()
+
+    db.session.delete(journey)
+    db.session.commit()
+
+    flash("Journey deleted successfully.")
+
+    return redirect(url_for("journeys"))
+
+@app.route("/journeys/add-station", methods=["POST"])
+@login_required
+def journeys_add_station():
+
+    journey_id = request.form.get("journey_id", type=int)
+
+    if journey_id is None:
+        abort(404)
+
+    # Verify journey ownership.
+    journey = Journey.query.filter_by(
+        id=journey_id,
+        user_id=session["user_id"]
+    ).first_or_404()
+
+    # Validate the station UUID.
+    station_uuid = request.form.get("station_uuid", "")
+
+    station_uuid, error = validate_uuid(station_uuid)
+
+    if error:
+        abort(404)
+
+    # Prevent duplicate stations.
+    existing = JourneyStop.query.filter_by(
+        journey_id=journey.id,
+        station_uuid=station_uuid
+    ).first()
+
+    if existing is not None:
+
+        flash("This station is already in your journey.")
+
+        return redirect(
+            url_for("journey_detail", journey_id=journey.id)
+        )
+
+    # Verify that the station exists in the API.
+    station_data = api_client.get_station(station_uuid)
+
+    if not station_data:
+        abort(404)
+
+    # Determine the position of the new stop.
+    last_stop = JourneyStop.query.filter_by(
+        journey_id=journey.id
+    ).order_by(
+        JourneyStop.position.desc(),
+        JourneyStop.id.desc()
+    ).first()
+
+    if last_stop is None:
+        next_position = 1
+    else:
+        next_position = last_stop.position + 1
+
+    # Create the new journey stop.
+    stop = JourneyStop(
+        journey_id=journey.id,
+        station_uuid=station_uuid,
+        station_name=(
+            station_data.get("name") or "Unknown station"
+        )[:255],
+        country_code=(
+            station_data.get("countrycode") or ""
+        )[:2],
+        favicon=station_data.get("favicon") or "",
+        position=next_position
+    )
+
+    db.session.add(stop)
+    db.session.commit()
+
+    flash("Station added to your journey successfully!")
+
+    return redirect(
+        url_for("journey_detail", journey_id=journey.id)
+    )
+
+@app.route(
+    "/journeys/<int:journey_id>/stops/<int:stop_id>/remove",
+    methods=["POST"]
+)
+@login_required
+def journeys_remove_stop(journey_id, stop_id):
+
+    # Verify journey ownership.
+    journey = Journey.query.filter_by(
+        id=journey_id,
+        user_id=session["user_id"]
+    ).first_or_404()
+
+    # Verify that the stop belongs to this journey.
+    stop = JourneyStop.query.filter_by(
+        id=stop_id,
+        journey_id=journey.id
+    ).first_or_404()
+
+    db.session.delete(stop)
+    db.session.flush()
+
+    # Retrieve the remaining stops.
+    remaining_stops = JourneyStop.query.filter_by(
+        journey_id=journey.id
+    ).order_by(
+        JourneyStop.position.asc(),
+        JourneyStop.id.asc()
+    ).all()
+
+    # Renumber the remaining positions.
+    for position, item in enumerate(remaining_stops, start=1):
+        item.position = position
+
+    db.session.commit()
+
+    flash("Station removed from your journey.")
+
+    return redirect(
+        url_for("journey_detail", journey_id=journey.id)
+    )
+
+@app.route(
+    "/journeys/<int:journey_id>/stops/<int:stop_id>/move",
+    methods=["POST"]
+)
+@login_required
+def journeys_move_stop(journey_id, stop_id):
+
+    # Verify journey ownership.
+    journey = Journey.query.filter_by(
+        id=journey_id,
+        user_id=session["user_id"]
+    ).first_or_404()
+
+    # Verify that the stop belongs to the journey.
+    stop = JourneyStop.query.filter_by(
+        id=stop_id,
+        journey_id=journey.id
+    ).first_or_404()
+
+    # Validate the movement direction.
+    direction = request.form.get("direction", "")
+
+    direction, error = validate_move_direction(direction)
+
+    if error:
+        abort(400, description=error)
+
+    # Retrieve all stops in their current order.
+    stops = JourneyStop.query.filter_by(
+        journey_id=journey.id
+    ).order_by(
+        JourneyStop.position.asc(),
+        JourneyStop.id.asc()
+    ).all()
+
+    current_index = next(
+        i for i, item in enumerate(stops)
+        if item.id == stop.id
+    )
+
+    if direction == "up":
+        new_index = current_index - 1
+    else:
+        new_index = current_index + 1
+
+    # Prevent movement beyond the journey boundaries.
+    if new_index < 0 or new_index >= len(stops):
+
+        flash("The station cannot be moved further.")
+
+        return redirect(
+            url_for("journey_detail", journey_id=journey.id)
+        )
+
+    # Exchange the positions.
+    stops[current_index], stops[new_index] = (
+        stops[new_index], stops[current_index]
+    )
+
+    # Save the new order.
+    for position, item in enumerate(stops, start=1):
+        item.position = position
+
+    db.session.commit()
+
+    flash("Journey order updated successfully!")
+
+    return redirect(
+        url_for("journey_detail", journey_id=journey.id)
+    )
 
 
 

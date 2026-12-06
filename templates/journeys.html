@@ -1,0 +1,108 @@
+
+{% extends "base.html" %}
+
+{% block title %}My Journeys{% endblock %}
+
+{% block content %}
+
+<h1>My Journeys</h1>
+
+<p>Create and manage your personal radio journeys.</p>
+
+<section class="journey-create">
+
+    <h2>Create a Journey</h2>
+
+    <form method="post"
+          action="{{ url_for('journeys_create') }}"
+          novalidate>
+
+        <label for="title">Journey title</label>
+
+        <input type="text"
+               id="title"
+               name="title"
+               value="{{ data.get('title', '') }}"
+               placeholder="Around the World"
+               required>
+
+        <p>Maximum 80 characters.</p>
+
+        {% if errors.get('title') %}
+            <span class="error">
+                {{ errors['title'] }}
+            </span>
+        {% endif %}
+
+        <label for="description">Description</label>
+
+        <textarea id="description"
+                  name="description"
+                  rows="4"
+                  placeholder="Describe your journey...">{{ data.get('description', '') }}</textarea>
+
+        <p>Maximum 500 characters.</p>
+
+        {% if errors.get('description') %}
+            <span class="error">
+                {{ errors['description'] }}
+            </span>
+        {% endif %}
+
+        <button type="submit">
+            Create Journey
+        </button>
+
+    </form>
+
+</section>
+
+<hr>
+
+<h2>Your Journeys</h2>
+
+{% if journeys %}
+
+    <p>Total journeys: {{ journeys|length }}</p>
+
+    <div class="journeys-list">
+
+        {% for journey in journeys %}
+
+            <article class="journey-card">
+
+                <h3>
+                    <a href="{{ url_for(
+                        'journey_detail',
+                        journey_id=journey.id
+                    ) }}">
+                        {{ journey.title }}
+                    </a>
+                </h3>
+
+                {% if journey.description %}
+                    <p>{{ journey.description }}</p>
+                {% endif %}
+
+                <p>Stations: {{ journey.stops|length }}</p>
+
+                <a href="{{ url_for(
+                    'journey_detail',
+                    journey_id=journey.id
+                ) }}">
+                    Open Journey
+                </a>
+
+            </article>
+
+        {% endfor %}
+
+    </div>
+
+{% else %}
+
+    <p>You have not created any journeys yet.</p>
+
+{% endif %}
+
+{% endblock %}

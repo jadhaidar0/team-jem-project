@@ -188,3 +188,45 @@ def validate_rating(rating):
         return None, "Rating must be between 1 and 5."
 
     return int(rating), None
+
+# ---------- Journey validators ----------
+
+
+def validate_journey_title(title):
+    """Validate the title of a journey."""
+
+    if not isinstance(title, str):
+        return None, "Invalid journey title."
+
+    title = title.strip()
+
+    if not title:
+        return None, "Journey title is required."
+
+    if len(title) > 80:
+        return None, "Journey title must not exceed 80 characters."
+
+    return title, None
+
+
+def validate_journey_description(description):
+    """Validate an optional journey description."""
+
+    if not isinstance(description, str):
+        return None, "Invalid journey description."
+
+    description = description.strip()
+
+    if len(description) > 500:
+        return None, "Description must not exceed 500 characters."
+
+    return description, None
+
+
+def validate_move_direction(direction):
+    """Validate the direction used to reorder a stop."""
+
+    if direction not in ("up", "down"):
+        return None, "Invalid movement direction."
+
+    return direction, None

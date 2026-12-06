@@ -1,42 +1,99 @@
-
 {% if current_user %}
 
-  {% if station.stationuuid in favorite_ids %}
+    {# ---------- Favorites ---------- #}
 
-    <form method="post"
-          action="{{ url_for('favorites_remove') }}">
+    {% if station.stationuuid in favorite_ids %}
 
-      <input type="hidden"
-             name="station_uuid"
-             value="{{ station.stationuuid }}">
+        <form method="post"
+              action="{{ url_for('favorites_remove') }}">
 
-      <button type="submit">
-        Remove from Favorites
-      </button>
+            <input type="hidden"
+                   name="station_uuid"
+                   value="{{ station.stationuuid }}">
 
-    </form>
+            <button type="submit">
+                Remove from Favorites
+            </button>
 
-  {% else %}
+        </form>
 
-    <form method="post"
-          action="{{ url_for('favorites_add') }}">
+    {% else %}
 
-      <input type="hidden"
-             name="station_uuid"
-             value="{{ station.stationuuid }}">
+        <form method="post"
+              action="{{ url_for('favorites_add') }}">
 
-      <button type="submit">
-        Add to Favorites
-      </button>
+            <input type="hidden"
+                   name="station_uuid"
+                   value="{{ station.stationuuid }}">
 
-    </form>
+            <button type="submit">
+                Add to Favorites
+            </button>
 
-  {% endif %}
+        </form>
+
+    {% endif %}
+
+
+    {# ---------- Journeys ---------- #}
+
+    <section class="station-journeys">
+
+        <h3>Add to Journey</h3>
+
+        {% if user_journeys %}
+
+            <form method="post"
+                  action="{{ url_for('journeys_add_station') }}">
+
+                <input type="hidden"
+                       name="station_uuid"
+                       value="{{ station.stationuuid }}">
+
+                <label for="journey_id">
+                    Select a journey
+                </label>
+
+                <select id="journey_id"
+                        name="journey_id"
+                        required>
+
+                    <option value="">
+                        Choose a journey
+                    </option>
+
+                    {% for journey in user_journeys %}
+
+                        <option value="{{ journey.id }}">
+                            {{ journey.title }}
+                        </option>
+
+                    {% endfor %}
+
+                </select>
+
+                <button type="submit">
+                    Add to Journey
+                </button>
+
+            </form>
+
+        {% else %}
+
+            <p>You have not created any journeys yet.</p>
+
+            <a href="{{ url_for('journeys') }}">
+                Create a Journey
+            </a>
+
+        {% endif %}
+
+    </section>
 
 {% else %}
 
-  <a href="{{ url_for('login') }}">
-    Log in to save this station
-  </a>
+    <a href="{{ url_for('login') }}">
+        Log in to save this station
+    </a>
 
 {% endif %}
