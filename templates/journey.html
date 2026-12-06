@@ -1,0 +1,163 @@
+
+{% extends "base.html" %}
+
+{% block title %}{{ journey.title }}{% endblock %}
+
+{% block content %}
+
+<h1>{{ journey.title }}</h1>
+
+{% if journey.description %}
+    <p>{{ journey.description }}</p>
+{% endif %}
+
+<p>Saved stations: {{ stops|length }}</p>
+
+<section class="journey-edit">
+
+    <h2>Edit Journey</h2>
+
+    <form method="post"
+          action="{{ url_for('journeys_edit', journey_id=journey.id) }}"
+          novalidate>
+
+        <label for="title">Journey title</label>
+
+        <input type="text"
+               id="title"
+               name="title"
+               value="{{ data.get('title', '') }}"
+               required>
+
+        <p>Maximum 80 characters.</p>
+
+        {% if errors.get('title') %}
+            <span class="error">
+                {{ errors['title'] }}
+            </span>
+        {% endif %}
+
+        <label for="description">Description</label>
+
+        <textarea id="description"
+                  name="description"
+                  rows="3">{{ data.get('description', '') }}</textarea>
+
+        <p>Maximum 500 characters.</p>
+
+        {% if errors.get('description') %}
+            <span class="error">
+                {{ errors['description'] }}
+            </span>
+        {% endif %}
+
+        <button type="submit">
+            Save Journey Changes
+        </button>
+
+    </form>
+
+</section>
+
+<hr>
+
+<h2>Journey Stops</h2>
+
+{% if stops %}
+
+    <div class="journey-stops">
+
+        {% for stop in stops %}
+
+            <article class="journey-stop">
+
+                <h3>
+                    {{ stop.position }}.
+                    <a href="{{ url_for('station', uuid=stop.station_uuid) }}">
+                        {{ stop.station_name }}
+                    </a>
+                </h3>
+
+                {% if stop.favicon %}
+
+                    <img src="{{ stop.favicon }}"
+                         alt="{{ stop.station_name }} logo"
+                         width="60"
+                         height="60"
+                         loading="lazy">
+
+                {% endif %}
+
+                {% if stop.country_code %}
+                    <p>Country: {{ stop.country_code }}</p>
+                {% endif %}
+
+                <form method="post"
+                      action="{{ url_for('journeys_move_stop',
+                          journey_id=journey.id,
+                          stop_id=stop.id) }}">
+
+                    <button type="submit"
+                            name="direction"
+                            value="up"
+                            {% if loop.first %}disabled{% endif %}>
+                        Move Up
+                    </button>
+
+                    <button type="submit"
+                            name="direction"
+                            value="down"
+                            {% if loop.last %}disabled{% endif %}>
+                        Move Down
+                    </button>
+
+                </form>
+
+                <form method="post"
+                      action="{{ url_for('journeys_remove_stop',
+                          journey_id=journey.id,
+                          stop_id=stop.id) }}">
+
+                    <button type="submit">
+                        Remove Station
+                    </button>
+
+                </form>
+
+            </article>
+
+        {% endfor %}
+
+    </div>
+
+{% else %}
+
+    <p>This journey does not contain any stations yet.</p>
+
+{% endif %}
+
+<p>
+    <a href="{{ url_for('search') }}">
+        Explore Radio Stations
+    </a>
+</p>
+
+<hr>
+
+<form method="post"
+      action="{{ url_for('journeys_delete', journey_id=journey.id) }}"
+      onsubmit="return confirm('Delete this journey and all its stations?');">
+
+    <button type="submit">
+        Delete Journey
+    </button>
+
+</form>
+
+<p>
+    <a href="{{ url_for('journeys') }}">
+        Back to My Journeys
+    </a>
+</p>
+
+{% endblock %}
