@@ -1,155 +1,155 @@
-
 {% extends "base.html" %}
+{#
+  favorites.html - the stations this user saved (Jad, over Michael's routes).
 
-{% block title %}My Favorites{% endblock %}
+  Variables passed by favorites() in app.py:
+    favorites  the saved stations being shown, each with .art and
+               .country_name added by the route
+    total      how many are saved in all, before the country filter
+    countries  the country codes present, for the filter chips
+    chosen     the country code being filtered on, or ""
+#}
+
+{% block title %}My favorites - Radio Passport{% endblock %}
 
 {% block content %}
 
-<h1>My Favorites</h1>
+<div class="page-head">
+  <div>
+    <h1>My favorites</h1>
+    <p>
+      {% if total %}
+        {{ total }} saved station{{ "" if total == 1 else "s" }}{% if chosen %},
+        showing {{ favorites|length }} from {{ chosen }}{% endif %}.
+      {% else %}
+        Nothing saved yet.
+      {% endif %}
+    </p>
+  </div>
 
-<p>View and manage your saved radio stations.</p>
+  {% if total %}
+    <a class="btn" href="{{ url_for('favorites_shuffle') }}">Shuffle my favorites</a>
+  {% endif %}
+</div>
 
-{% if favorites %}
 
-  <p>Saved stations: {{ favorites|length }}</p>
+{% if countries|length > 1 %}
+  <p class="chips chips-light">
+    <a class="chip{% if not chosen %} chip-on{% endif %}" href="{{ url_for('favorites') }}">All</a>
 
-  <div class="favorites-list">
-
-    {% for favorite in favorites %}
-
-      <article class="favorite-card">
-
-        {% if favorite.favicon %}
-          <img src="{{ favorite.favicon }}"
-               alt="{{ favorite.station_name }} logo"
-               width="60"
-               height="60">
-        {% endif %}
-
-        <h2>
-          <a href="{{ url_for(
-              'station',
-              uuid=favorite.station_uuid
-          ) }}">
-            {{ favorite.station_name }}
-          </a>
-        </h2>
-
-        {% if favorite.country_code %}
-          <p>Country: {{ favorite.country_code }}</p>
-        {% endif %}
-
-        <p>
-          Rating:
-          {% if favorite.rating is not none %}
-            {{ favorite.rating }}/5
-          {% else %}
-            Not rated
-          {% endif %}
-        </p>
-
-        {% set is_failed_edit =
-            edit_id is defined
-            and edit_id == favorite.id %}
-
-        <form method="post"
-              action="{{ url_for(
-                  'favorites_edit',
-                  favorite_id=favorite.id
-              ) }}">
-
-          <label for="note-{{ favorite.id }}">
-            Personal note
-          </label>
-
-          <textarea
-              id="note-{{ favorite.id }}"
-              name="note"
-              rows="3"
-              placeholder="Write a personal note...">{{ edit_data.note if is_failed_edit else (favorite.note or '') }}</textarea>
-
-          <p>Maximum 300 characters.</p>
-
-          {% if is_failed_edit
-                and edit_errors.get('note') %}
-            <span class="error">
-              {{ edit_errors['note'] }}
-            </span>
-          {% endif %}
-
-          <label for="rating-{{ favorite.id }}">
-            Rating
-          </label>
-
-          {% set selected_rating =
-              edit_data.rating if is_failed_edit
-              else (
-                  favorite.rating|string
-                  if favorite.rating is not none
-                  else ''
-              ) %}
-
-          <select id="rating-{{ favorite.id }}"
-                  name="rating">
-
-            <option value=""
-                {% if selected_rating == '' %}
-                  selected
-                {% endif %}>
-              Not rated
-            </option>
-
-            {% for number in range(1, 6) %}
-              <option value="{{ number }}"
-                  {% if selected_rating == number|string %}
-                    selected
-                  {% endif %}>
-                {{ number }}/5
-              </option>
-            {% endfor %}
-
-          </select>
-
-          {% if is_failed_edit
-                and edit_errors.get('rating') %}
-            <span class="error">
-              {{ edit_errors['rating'] }}
-            </span>
-          {% endif %}
-
-          <button type="submit">
-            Save Changes
-          </button>
-
-        </form>
-
-        <form method="post"
-              action="{{ url_for('favorites_remove') }}">
-
-          <input type="hidden"
-                 name="station_uuid"
-                 value="{{ favorite.station_uuid }}">
-
-          <button type="submit">
-            Remove from Favorites
-          </button>
-
-        </form>
-
-      </article>
-
+    {% for code in countries %}
+      <a class="chip{% if chosen == code %} chip-on{% endif %}"
+         href="{{ url_for('favorites', country=code) }}">
+        <img class="mini-flag" src="https://flagcdn.com/w20/{{ code|lower }}.png"
+             alt="" width="18" height="14" loading="lazy">
+        {{ code }}
+      </a>
     {% endfor %}
+  </p>
+{% endif %}
 
+
+{% if not favorites %}
+  <div class="error-panel">
+    <h2>No saved stations yet</h2>
+    <p>The heart on any station page keeps it here, with room for a note and
+       a rating of your own.</p>
+    <p>
+      <a class="btn" href="{{ url_for('roulette') }}">Spin the wheel</a>
+      <a class="btn" href="{{ url_for('search') }}">Search stations</a>
+    </p>
   </div>
 
 {% else %}
+  <ul class="cards">
+    {% for f in favorites %}
+      <li>
+        <article class="card saved-card">
 
-  <p>You have not saved any favorite stations yet.</p>
+          <a class="saved-head" href="{{ url_for('station', uuid=f.station_uuid) }}">
+            <img class="card-art" src="{{ f.art }}" alt="" width="56" height="56" loading="lazy"
+                 data-fallback="{{ url_for('static', filename='img/station-art.webp') }}">
 
-  <a href="{{ url_for('search') }}">
-    Explore Radio Stations
-  </a>
+            <h2>{{ f.station_name }}</h2>
 
+            {% if f.country_code %}
+              <span class="count">
+                <img class="mini-flag" src="https://flagcdn.com/w20/{{ f.country_code|lower }}.png"
+                     alt="" width="18" height="14" loading="lazy">
+                {{ f.country_name or f.country_code }}
+              </span>
+            {% endif %}
+          </a>
+
+          {# The rating, as stars rather than a number. #}
+          <p class="stars" {% if f.rating %}role="img" aria-label="Rated {{ f.rating }} out of 5"{% endif %}>
+            {% if f.rating %}
+              {% for n in range(1, 6) %}
+                <span class="star{% if n <= f.rating %} on{% endif %}" aria-hidden="true">&#9733;</span>
+              {% endfor %}
+            {% else %}
+              <span class="hint">Not rated</span>
+            {% endif %}
+          </p>
+
+          {% if f.note %}
+            <blockquote class="saved-note">{{ f.note }}</blockquote>
+          {% endif %}
+
+          <div class="saved-tools">
+
+            {# Both the note and the stars are edited here, on this page. #}
+            <details class="action-details">
+              <summary class="action-pill small">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M4 20h4l10-10-4-4L4 16z"/><path d="M14 6l4 4"/>
+                </svg>
+                Note and rating
+              </summary>
+
+              <div class="action-panel">
+                <form method="post" action="{{ url_for('favorites_edit', favorite_id=f.id) }}">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+                  <fieldset class="star-picker">
+                    <legend>Rating</legend>
+
+                    {% for n in range(1, 6) %}
+                      <label>
+                        <input type="radio" name="rating" value="{{ n }}"
+                               {% if f.rating == n %}checked{% endif %}>
+                        <span>{{ n }} star{{ "" if n == 1 else "s" }}</span>
+                      </label>
+                    {% endfor %}
+                  </fieldset>
+
+                  <label class="visually-hidden" for="note-{{ f.id }}">Personal note</label>
+                  <textarea id="note-{{ f.id }}" name="note" rows="3" maxlength="300"
+                            placeholder="Why you kept this one">{{ f.note or "" }}</textarea>
+
+                  <button class="btn" type="submit">Save</button>
+                </form>
+              </div>
+            </details>
+
+            <form method="post" action="{{ url_for('favorites_remove') }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="station_uuid" value="{{ f.station_uuid }}">
+
+              <button class="icon-button" type="submit"
+                      title="Remove {{ f.station_name }}"
+                      aria-label="Remove {{ f.station_name }} from favorites">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 20s-7-4.5-7-9.5A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 7 3.5C19 15.5 12 20 12 20z"/>
+                  <path d="M5 5l14 14"/>
+                </svg>
+              </button>
+            </form>
+          </div>
+        </article>
+      </li>
+    {% endfor %}
+  </ul>
 {% endif %}
 
 {% endblock %}

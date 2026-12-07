@@ -1,18 +1,79 @@
 {% extends "base.html" %}
 {#
-  error.html - plain working version (Emmanuel). Jad restyles it.
-  Variables: status_code (int), error (str, friendly message)
+  error.html - 404s and the radio directory being unreachable (Jad).
+
+  Variables passed by the error handlers in app.py:
+    status_code  int, 404 or 503
+    error        str, the friendly message
 #}
 
-{% block title %}{% if status_code == 404 %}Not found{% else %}Something went wrong{% endif %} - Radio Passport{% endblock %}
+{% block body_class %}dark-top{% endblock %}
+
+{% block title %}{% if status_code == 404 %}Off the air{% else %}The directory is not answering{% endif %} - Radio Passport{% endblock %}
+
+{% block full %}
+<section class="offair">
+
+  {# The number sits behind the words, and the bars are a signal that
+     lost its station. Both are decoration. #}
+  <span class="offair-code" style="--code: '{{ status_code }}'" aria-hidden="true"></span>
+
+  <div class="offair-inner">
+    <span class="static-bars" aria-hidden="true">
+      {% for n in range(14) %}<span></span>{% endfor %}
+    </span>
+
+    {% if status_code == 404 %}
+      <h1>Off the air</h1>
+      <p>That page or station is not broadcasting. It may have been removed
+         from the directory, or the address may be wrong.</p>
+    {% else %}
+      <h1>The directory is not answering</h1>
+      <p>{{ error }}</p>
+      <p class="offair-note">Nothing is broken on your side. The station list
+         comes from an outside service and it has gone quiet for a moment.</p>
+    {% endif %}
+
+    <form class="search offair-search" action="{{ url_for('search') }}" method="get" role="search">
+      <label class="visually-hidden" for="q">Search stations</label>
+      <input id="q" type="search" name="q" maxlength="60" placeholder="Search for a station instead">
+      <button type="submit">Search</button>
+    </form>
+  </div>
+</section>
+{% endblock %}
 
 {% block content %}
-<section class="error-page">
-  <h1>{% if status_code == 404 %}Not found{% else %}Something went wrong{% endif %}</h1>
-  <p>{{ error }}</p>
-  <p>
-    <a href="{{ url_for('home') }}">Back to the home page</a> &middot;
-    <a href="{{ url_for('search') }}">Search stations</a>
-  </p>
-</section>
+<h2>Back on the map</h2>
+
+<ul class="cards">
+  <li>
+    <a class="card way-back" href="{{ url_for('home') }}">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7"/><path d="M6 10v9h12v-9"/></svg>
+      <h3>Home</h3>
+      <span class="count">Start from the beginning</span>
+    </a>
+  </li>
+  <li>
+    <a class="card way-back" href="{{ url_for('countries') }}">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14 0 18M12 3c-3 3.5-3 14 0 18"/></svg>
+      <h3>Countries</h3>
+      <span class="count">Every flag, and the ones you have</span>
+    </a>
+  </li>
+  <li>
+    <a class="card way-back" href="{{ url_for('genres') }}">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l10-2v13"/><circle cx="7" cy="18" r="2.4"/><circle cx="17" cy="16" r="2.4"/></svg>
+      <h3>Genres</h3>
+      <span class="count">Pick a sound to follow</span>
+    </a>
+  </li>
+  <li>
+    <a class="card way-back" href="{{ url_for('roulette') }}">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18M6 6l12 12M18 6L6 18"/></svg>
+      <h3>Spin the wheel</h3>
+      <span class="count">Let it choose for you</span>
+    </a>
+  </li>
+</ul>
 {% endblock %}

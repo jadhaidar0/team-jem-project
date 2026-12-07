@@ -1,36 +1,54 @@
-
 {% extends "base.html" %}
-{% block title %}Log in{% endblock %}
+{#
+  login.html - signing in (Jad, over Michael's route).
+  Variables: errors (dict per field), data (what was typed)
+#}
 
-{% block content %}
+{% block body_class %}flush{% endblock %}
 
-<h1>Log in</h1>
+{% block title %}Log in - Radio Passport{% endblock %}
 
-<form method="post" action="{{ url_for('login') }}" novalidate class="auth">
+{% block full %}
+<div class="auth-split">
 
-  <label>Username
-    <input type="text" name="username"
-           value="{{ data.get('username','') }}"
-           autocomplete="username" required>
-  </label>
+  {% set line = "Pick up where you left off. Your passport, journeys and favourites are waiting." %}
+  {% include "_auth_panel.html" %}
 
-  {% if errors.get('username') %}
-    <span class="error">{{ errors['username'] }}</span>
-  {% endif %}
+  <section class="auth-form">
+    <h1>Welcome back</h1>
+    <p>Log in to keep collecting countries.</p>
 
-  <label>Password
-    <input type="password" name="password"
-           autocomplete="current-password" required>
-  </label>
+    <form method="post" action="{{ url_for('login') }}" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
-  {% if errors.get('password') %}
-    <span class="error">{{ errors['password'] }}</span>
-  {% endif %}
+      <label for="username">Username</label>
+      <span class="field">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>
+        <input type="text" id="username" name="username" autocomplete="username"
+               value="{{ data.get('username','') }}" required>
+      </span>
+      {% if errors.get('username') %}<span class="error" role="alert">{{ errors['username'] }}</span>{% endif %}
 
-  <button type="submit">Log in</button>
+      <label for="password">Password</label>
+      <span class="field">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+        <input type="password" id="password" name="password" autocomplete="current-password" required>
 
-</form>
+        <button class="reveal" type="button" data-reveal="password"
+                aria-label="Show password" title="Show password">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.6"/></svg>
+        </button>
+      </span>
+      {% if errors.get('password') %}<span class="error" role="alert">{{ errors['password'] }}</span>{% endif %}
 
-<p>No account? <a href="{{ url_for('signup') }}">Sign up</a>.</p>
+      <button class="btn" type="submit">Log in</button>
+    </form>
 
+    <p class="auth-swap">No account yet? <a href="{{ url_for('signup') }}">Create one</a>.</p>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+  <script src="{{ url_for('static', filename='auth.js') }}"></script>
 {% endblock %}

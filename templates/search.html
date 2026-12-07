@@ -1,77 +1,156 @@
 {% extends "base.html" %}
 {#
-  search.html - plain working version (Emmanuel). Jad restyles it.
+  search.html - find a station (Jad).
 
   Variables passed by search() in app.py:
-    form      dict  raw q / country / tag (refills the inputs)
-    errors    list  validation messages (status 400 when not empty)
-    stations  None = no search yet, [] = no results, else list of station dicts
-              (stationuuid, name, favicon, country, countrycode, tags, tag_list, ...)
-    page      int   current page (1-50)
-    has_next  bool
-    prev_url / next_url  str or None
-    filters   dict  only the filters that were filled in
+    form         dict  raw q / country / tag (refills the inputs)
+    errors       list  validation messages (status 400 when not empty)
+    stations     None = nothing searched yet, [] = no results, else stations
+    chips        list  {"key", "label", "remove_url"} for each active filter
+    suggestions  list  genres to start from, only before a search
+    filters      dict  only the filters that were filled in
+    page / has_next / prev_url / next_url
 #}
 
-{% block title %}Search stations - Radio Passport{% endblock %}
+{% block title %}
+  {% if phrase %}{{ phrase }} - Search{% else %}Search stations{% endif %} - Radio Passport
+{% endblock %}
+{% block description %}Search live radio stations by name, country or genre, and stamp the countries you listen to.{% endblock %}
 
 {% block content %}
-<h1>Search stations</h1>
 
-<form action="{{ url_for('search') }}" method="get">
-  <label>Name
-    <input type="search" name="q" value="{{ form.q }}" maxlength="60">
-  </label>
-  <label>Country code
-    <input type="text" name="country" value="{{ form.country }}" maxlength="2" placeholder="e.g. LB">
-  </label>
-  <label>Genre
-    <input type="text" name="tag" value="{{ form.tag }}" maxlength="30" placeholder="e.g. jazz">
-  </label>
-  <button type="submit">Search</button>
-</form>
+{# ----- the bar stays put while the results scroll ----- #}
+<div class="search-bar">
+  <form class="search-form" action="{{ url_for('search') }}" method="get" role="search">
+
+    <label class="visually-hidden" for="q">Station name</label>
+    <input id="q" type="search" name="q" value="{{ form.q }}" maxlength="60"
+           placeholder="Station name, for example jazz or fm">
+
+    <label class="visually-hidden" for="country">Country code</label>
+    <input id="country" type="text" name="country" value="{{ form.country }}"
+           maxlength="2" size="4" placeholder="LB">
+
+    <label class="visually-hidden" for="tag">Genre</label>
+    <input id="tag" type="text" name="tag" value="{{ form.tag }}" maxlength="30"
+           placeholder="Genre">
+
+    <button type="submit">Search</button>
+  </form>
+
+  {% if chips %}
+    <ul class="filter-chips">
+      {% for chip in chips %}
+        <li>
+          <a class="chip chip-remove" href="{{ chip.remove_url }}"
+             aria-label="Remove the {{ chip.key }} filter {{ chip.label }}">
+            {{ chip.label }}
+            <span aria-hidden="true">&times;</span>
+          </a>
+        </li>
+      {% endfor %}
+
+      {% if chips|length > 1 %}
+        <li><a class="chip" href="{{ url_for('search') }}">Clear all</a></li>
+      {% endif %}
+    </ul>
+  {% endif %}
+</div>
+
+
+{# Every page needs one h1. On the result views the page is titled by
+   what was searched, so the heading is there for screen readers only. #}
+{% if stations is not none or errors %}
+  <h1 class="visually-hidden">Search{% if phrase %}: {{ phrase }}{% endif %}</h1>
+{% endif %}
 
 {% if errors %}
-  <div class="errors" role="alert">
-    <ul>
-      {% for message in errors %}<li>{{ message }}</li>{% endfor %}
-    </ul>
+  <div class="error-panel" role="alert">
+    <h2>That search did not work</h2>
+    {% for message in errors %}<p>{{ message }}</p>{% endfor %}
+    <p><a class="btn" href="{{ url_for('search') }}">Start again</a></p>
   </div>
 
 {% elif stations is none %}
-  <p>Type a station name, or pick a country or a genre.</p>
+  {# ----- nothing searched yet ----- #}
+  <h1>Search stations</h1>
+  <p>Look for a station by name, or narrow it down with a country code and a genre.</p>
+
+  {% if suggestions %}
+    <h2>Start with a genre</h2>
+    <p class="chips chips-light">
+      {% for g in suggestions %}
+        <a class="chip" href="{{ url_for('search', tag=g.name) }}">{{ g.name }}</a>
+      {% endfor %}
+    </p>
+  {% endif %}
+
+  <p class="hint">Or <a href="{{ url_for('roulette') }}">spin the wheel</a> and let it choose.</p>
 
 {% elif not stations %}
-  <p class="empty">No stations found. Try another name, country or genre.</p>
+  {# ----- searched, found nothing ----- #}
+  <div class="error-panel">
+    <h2>Nothing for {{ phrase }}</h2>
+    <p>No working station matched that. Spelling matters less than you would
+       think, so try a shorter word, drop one of the filters above, or start
+       from a genre.</p>
+
+    <p class="chips chips-light">
+      <a class="chip" href="{{ url_for('search', tag='jazz') }}">jazz</a>
+      <a class="chip" href="{{ url_for('search', tag='news') }}">news</a>
+      <a class="chip" href="{{ url_for('search', tag='pop') }}">pop</a>
+      <a class="chip" href="{{ url_for('search', country='LB') }}">Lebanon</a>
+    </p>
+
+    <p><a class="btn" href="{{ url_for('roulette') }}">Spin the wheel instead</a></p>
+  </div>
 
 {% else %}
-  <ul class="results">
+  {# ----- results ----- #}
+  <h2 class="result-line">
+    <strong>{{ stations|length }}{% if has_next %}+{% endif %}</strong>
+    station{{ "" if stations|length == 1 and not has_next else "s" }}
+    for {{ phrase }}{% if page > 1 %}, page {{ page }}{% endif %}
+  </h2>
+
+  <ul class="cards" id="results">
     {% for s in stations %}
       <li>
-        <a href="{{ url_for('station', uuid=s.stationuuid) }}">
-          {% if s.favicon %}
-            <img src="{{ s.favicon }}" alt="" width="48" height="48" loading="lazy">
-          {% else %}
-            <span class="logo-placeholder" aria-hidden="true">📻</span>
-          {% endif %}
-          <strong>{{ s.name }}</strong>
-        </a>
-        <span class="country">{{ s.country or s.countrycode or "Unknown country" }}</span>
-        {% if s.tag_list %}
-          <span class="tags">
-            {% for t in s.tag_list %}
-              <a href="{{ url_for('search', tag=t) }}">{{ t }}</a>
-            {% endfor %}
+        <a class="card station-card" href="{{ url_for('station', uuid=s.stationuuid) }}">
+          <img class="card-art" src="{{ s.art }}" alt="" width="56" height="56" loading="lazy"
+               data-fallback="{{ url_for('static', filename='img/station-art.webp') }}">
+
+          <h3>{{ s.name }}</h3>
+
+          <span class="count">
+            {% if s.countrycode %}
+              <img class="mini-flag" src="https://flagcdn.com/w20/{{ s.countrycode|lower }}.png"
+                   alt="" width="18" height="14" loading="lazy">
+            {% endif %}
+            {{ s.country or "Unknown country" }}
+            &middot; {{ s.codec or "stream" }}{% if s.bitrate %} &middot; {{ s.bitrate }} kbps{% endif %}
           </span>
-        {% endif %}
+
+          {% if s.tag_list %}
+            <span class="card-tags">{{ s.tag_list[:3]|join(" · ") }}</span>
+          {% endif %}
+        </a>
       </li>
     {% endfor %}
   </ul>
 
-  <nav class="pagination" aria-label="Pages">
-    {% if prev_url %}<a href="{{ prev_url }}" rel="prev">&larr; Previous</a>{% endif %}
-    <span>Page {{ page }}</span>
-    {% if next_url %}<a href="{{ next_url }}" rel="next">Next &rarr;</a>{% endif %}
-  </nav>
+  {% if prev_url or next_url %}
+    <nav class="pagination" aria-label="Pages">
+      {% if prev_url %}<a class="pill pill-link" href="{{ prev_url }}" rel="prev">&larr; Previous</a>{% endif %}
+      <span class="pill pill-current">Page {{ page }}</span>
+      {% if next_url %}<a class="pill pill-link" href="{{ next_url }}" rel="next">Next &rarr;</a>{% endif %}
+    </nav>
+  {% endif %}
+
 {% endif %}
+
+{% endblock %}
+
+{% block scripts %}
+  <script src="{{ url_for('static', filename='search.js') }}"></script>
 {% endblock %}

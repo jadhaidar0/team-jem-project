@@ -1,99 +1,98 @@
-{% if current_user %}
+{#
+  _station_actions.html - favorites and journeys for one station (Michael).
+  Jad restyled it: the same forms and routes, laid out as one row of equal
+  buttons. "Add to a journey" needs a list to pick from, so it is a details
+  element that opens underneath instead of a button that goes nowhere.
+#}
+
+<div class="action-bar">
+
+  {% if current_user %}
 
     {# ---------- Favorites ---------- #}
-
     {% if station.stationuuid in favorite_ids %}
 
-        <form method="post"
-              action="{{ url_for('favorites_remove') }}">
+      <form method="post" action="{{ url_for('favorites_remove') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="station_uuid" value="{{ station.stationuuid }}">
 
-            <input type="hidden"
-                   name="station_uuid"
-                   value="{{ station.stationuuid }}">
-
-            <button type="submit">
-                Remove from Favorites
-            </button>
-
-        </form>
+        <button class="action-pill saved" type="submit">
+          <svg viewBox="0 0 24 24" aria-hidden="true" class="filled">
+            <path d="M12 20s-7-4.5-7-9.5A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 7 3.5C19 15.5 12 20 12 20z"/>
+          </svg>
+          Saved
+        </button>
+      </form>
 
     {% else %}
 
-        <form method="post"
-              action="{{ url_for('favorites_add') }}">
+      <form method="post" action="{{ url_for('favorites_add') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="station_uuid" value="{{ station.stationuuid }}">
 
-            <input type="hidden"
-                   name="station_uuid"
-                   value="{{ station.stationuuid }}">
-
-            <button type="submit">
-                Add to Favorites
-            </button>
-
-        </form>
+        <button class="action-pill" type="submit">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 20s-7-4.5-7-9.5A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 7 3.5C19 15.5 12 20 12 20z"/>
+          </svg>
+          Favorite
+        </button>
+      </form>
 
     {% endif %}
 
-
     {# ---------- Journeys ---------- #}
+    <details class="action-details">
+      <summary class="action-pill">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        Add to journey
+      </summary>
 
-    <section class="station-journeys">
-
-        <h3>Add to Journey</h3>
-
+      <div class="action-panel">
         {% if user_journeys %}
 
-            <form method="post"
-                  action="{{ url_for('journeys_add_station') }}">
+          <form class="journey-pick" method="post" action="{{ url_for('journeys_add_station') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="station_uuid" value="{{ station.stationuuid }}">
 
-                <input type="hidden"
-                       name="station_uuid"
-                       value="{{ station.stationuuid }}">
+            <label class="visually-hidden" for="journey_id">Select a journey</label>
 
-                <label for="journey_id">
-                    Select a journey
-                </label>
+            <select id="journey_id" name="journey_id" required>
+              <option value="">Choose a journey</option>
+              {% for journey in user_journeys %}
+                <option value="{{ journey.id }}">{{ journey.title }}</option>
+              {% endfor %}
+            </select>
 
-                <select id="journey_id"
-                        name="journey_id"
-                        required>
-
-                    <option value="">
-                        Choose a journey
-                    </option>
-
-                    {% for journey in user_journeys %}
-
-                        <option value="{{ journey.id }}">
-                            {{ journey.title }}
-                        </option>
-
-                    {% endfor %}
-
-                </select>
-
-                <button type="submit">
-                    Add to Journey
-                </button>
-
-            </form>
+            <button class="btn" type="submit">Add</button>
+          </form>
 
         {% else %}
-
-            <p>You have not created any journeys yet.</p>
-
-            <a href="{{ url_for('journeys') }}">
-                Create a Journey
-            </a>
-
+          <p class="hint">You have not created any journeys yet.</p>
+          <a class="btn" href="{{ url_for('journeys') }}">Create a journey</a>
         {% endif %}
+      </div>
+    </details>
 
-    </section>
+  {% else %}
 
-{% else %}
-
-    <a href="{{ url_for('login') }}">
-        Log in to save this station
+    <a class="action-pill" href="{{ url_for('login') }}">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 20s-7-4.5-7-9.5A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 7 3.5C19 15.5 12 20 12 20z"/>
+      </svg>
+      Log in to save it
     </a>
 
-{% endif %}
+  {% endif %}
+
+  {# ---------- the station's own site, same shape as the rest ---------- #}
+  {% if station.homepage and (station.homepage.startswith("http://") or station.homepage.startswith("https://")) %}
+    <a class="action-pill" href="{{ station.homepage }}" target="_blank" rel="noopener noreferrer">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/>
+        <path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1"/>
+      </svg>
+      Station website
+    </a>
+  {% endif %}
+
+</div>

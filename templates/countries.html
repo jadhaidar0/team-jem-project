@@ -1,33 +1,82 @@
 {% extends "base.html" %}
 {#
-  countries.html - plain working version (Emmanuel). Jad restyles it.
+  countries.html - the whole world as a flag mosaic (Jad).
+
   Variables passed by countries() in app.py:
-    groups  list of (continent, countries) pairs, continents in a fixed order,
-            countries A to Z; each country is {"name", "iso_3166_1", "stationcount"}
-    total   int, number of countries
+    continents  list of {"name", "slug", "countries", "collected", "total",
+                "percent"} in continent order
+    stamped     set of country codes already in the visitor's passport
+    total       int, number of countries
+    collected   int, how many are stamped
+    percent     int, the passport as a percentage
+    stations    int, every station across every country
 #}
 
-{% block title %}Countries - Radio Passport{% endblock %}
+{% block title %}All countries - Radio Passport{% endblock %}
+{% block description %}Every country with live radio stations, grouped by continent, and which ones are already stamped in your passport.{% endblock %}
 
 {% block content %}
-<h1>Countries</h1>
-<p>{{ total }} countries on {{ groups|length }} continents. Pick one to see its stations.</p>
+<h1>All countries</h1>
 
-{# Quick links to each continent #}
-<nav class="continent-links" aria-label="Continents">
-  {% for continent, members in groups %}
-    <a href="#{{ continent|lower|replace(' ', '-') }}">{{ continent }}</a>{% if not loop.last %} &middot;{% endif %}
+{# ----- the numbers, before the map ----- #}
+<section class="stats-strip">
+  <ul class="stats">
+    <li><strong>{{ total }}</strong><span>countries</span></li>
+    <li><strong>{{ continents|length }}</strong><span>continents</span></li>
+    <li><strong>{{ stations }}</strong><span>stations</span></li>
+    <li class="stat-stamped"><strong>{{ collected }}</strong><span>stamped</span></li>
+  </ul>
+
+  <div class="progress-track">
+    <div class="progress-fill" style="width: {{ percent }}%"></div>
+  </div>
+
+  <p class="hint">
+    {% if collected %}
+      Your passport is {{ percent }}% full. The faded flags are the ones still waiting.
+    {% else %}
+      Nothing stamped yet. Listen to any station for thirty seconds and its flag lights up.
+    {% endif %}
+  </p>
+</section>
+
+{# The nav sticks to the top; site.js marks the section being read. #}
+<nav class="continent-nav" id="continent-nav" aria-label="Continents">
+  {% for c in continents %}
+    <a href="#{{ c.slug }}">{{ c.name }}</a>
   {% endfor %}
 </nav>
 
-{% for continent, members in groups %}
-  <section class="continent" id="{{ continent|lower|replace(' ', '-') }}">
-    <h2>{{ continent }} <span class="count">({{ members|length }})</span></h2>
-    <ul class="country-list">
-      {% for c in members %}
+{% for c in continents %}
+  <section class="continent" id="{{ c.slug }}">
+
+    <header class="continent-band">
+      <h2>{{ c.name }}</h2>
+
+      <div class="continent-band-meter">
+        <p>{{ c.collected }} of {{ c.total }} stamped</p>
+        <div class="progress-track">
+          <div class="progress-fill" style="width: {{ c.percent }}%"></div>
+        </div>
+      </div>
+    </header>
+
+    <ul class="mosaic">
+      {% for country in c.countries %}
         <li>
-          <a href="{{ url_for('country', code=c.iso_3166_1) }}">{{ c.name }}</a>
-          <span class="count">({{ c.stationcount }} stations)</span>
+          <a class="mosaic-tile{% if country.iso_3166_1 in stamped %} stamped{% endif %}"
+             href="{{ url_for('country', code=country.iso_3166_1) }}">
+
+            <img src="https://flagcdn.com/w160/{{ country.iso_3166_1|lower }}.png"
+                 alt="" width="160" height="120" loading="lazy">
+
+            <span class="mosaic-name">{{ country.name }}</span>
+            <span class="mosaic-count">{{ country.stationcount }}</span>
+
+            {% if country.iso_3166_1 in stamped %}
+              <span class="tile-dot" aria-label="Stamped"></span>
+            {% endif %}
+          </a>
         </li>
       {% endfor %}
     </ul>

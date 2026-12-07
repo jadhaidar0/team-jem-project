@@ -1,64 +1,181 @@
 {% extends "base.html" %}
 {#
-  country.html - plain working version (Emmanuel). Jad restyles it.
+  country.html - one country: the flag banner, its stations, its genres and
+  where to travel next (Jad).
+
   Variables passed by country() in app.py:
-    country    dict  {"name", "iso_3166_1", "stationcount"}
-    continent  str   e.g. "Asia"
-    errors     list  validation messages (status 400 when not empty)
-    stations   list  station dicts (stationuuid, name, favicon, tag_list, ...)
-    page       int
-    has_next   bool
-    prev_url / next_url  str or None
+    country     dict  {"name", "iso_3166_1", "stationcount"}
+    continent   str   e.g. "Asia"
+    stamp       Stamp for this country, or None
+    flag        str   the flag picture
+    neighbours  list  other countries on the same continent
+    top         list  the most voted stations, shown as wide cards
+    stations    list  the rest of the stations on this page
+    genres      list  the genres that come back most often here
+    errors      list  validation messages (status 400 when not empty)
+    page / has_next / prev_url / next_url
 #}
 
-{% block title %}{{ country.name }} - Radio Passport{% endblock %}
+{% block body_class %}dark-top{% endblock %}
+
+{% block title %}Radio from {{ country.name }} - Radio Passport{% endblock %}
+{% block description %}Listen to live radio stations from {{ country.name }} and stamp the country into your radio passport.{% endblock %}
+
+{% block head %}
+  <link rel="preload" as="image" href="{{ flag }}">
+{% endblock %}
+
+
+{# ----- the flag banner ----- #}
+{% block full %}
+<section class="flag-banner">
+  <div class="flag-banner-wash" style="background-image: url('{{ flag }}')" aria-hidden="true"></div>
+
+  <div class="flag-banner-inner">
+
+    <img class="flag-big" src="{{ flag }}" alt="Flag of {{ country.name }}"
+         width="220" height="165" fetchpriority="high">
+
+    <div>
+      <p class="kicker">{{ continent }}</p>
+      <h1>{{ country.name }}</h1>
+
+      <ul class="pills">
+        <li class="pill">{{ country.stationcount }} stations</li>
+        <li class="pill">{{ continent }}</li>
+
+        {% if stamp %}
+          <li class="pill pill-stamped">
+            Stamped {{ stamp.earned_at.strftime("%d %b %Y") }} with {{ stamp.station_name }}
+          </li>
+        {% else %}
+          <li class="pill">Listen 30 seconds to stamp it</li>
+        {% endif %}
+      </ul>
+
+      <p>
+        <a class="btn btn-big" href="{{ url_for('country_spin', code=country.iso_3166_1) }}">
+          Spin a station from {{ country.name }}
+        </a>
+      </p>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
 
 {% block content %}
-<header class="country-header">
-  <h1>{{ country.name }}</h1>
-  <p class="country-meta">
-    {{ continent }} &middot; {{ country.stationcount }} stations listed
-  </p>
-  <p><a href="{{ url_for('countries') }}">&larr; All countries</a></p>
-</header>
 
 {% if errors %}
-  <div class="errors" role="alert">
-    <ul>
-      {% for message in errors %}<li>{{ message }}</li>{% endfor %}
-    </ul>
+  <div class="error-panel" role="alert">
+    <h2>That page does not exist</h2>
+    {% for message in errors %}<p>{{ message }}</p>{% endfor %}
+    <p><a class="btn" href="{{ url_for('country', code=country.iso_3166_1) }}">Back to {{ country.name }}</a></p>
   </div>
 
-{% elif not stations %}
-  <p class="empty">No working stations found for {{ country.name }}.</p>
+{% elif not top and not stations %}
+  <div class="error-panel">
+    <h2>No station from {{ country.name }} is answering</h2>
+    <p>Every station listed here failed its last check, or the directory is
+       having a bad moment. It is worth trying again later.</p>
+    <p>
+      <a class="btn" href="{{ url_for('country_spin', code=country.iso_3166_1) }}">Try a random one anyway</a>
+      <a class="btn" href="{{ url_for('countries') }}">Pick another country</a>
+    </p>
+  </div>
 
 {% else %}
-  <ul class="results">
-    {% for s in stations %}
-      <li>
-        <a href="{{ url_for('station', uuid=s.stationuuid) }}">
-          {% if s.favicon %}
-            <img src="{{ s.favicon }}" alt="" width="48" height="48" loading="lazy">
-          {% else %}
-            <span class="logo-placeholder" aria-hidden="true">📻</span>
-          {% endif %}
-          <strong>{{ s.name }}</strong>
-        </a>
-        {% if s.tag_list %}
-          <span class="tags">
-            {% for t in s.tag_list %}
-              <a href="{{ url_for('search', tag=t) }}">{{ t }}</a>
-            {% endfor %}
-          </span>
-        {% endif %}
-      </li>
-    {% endfor %}
-  </ul>
 
-  <nav class="pagination" aria-label="Pages">
-    {% if prev_url %}<a href="{{ prev_url }}" rel="prev">&larr; Previous</a>{% endif %}
-    <span>Page {{ page }}</span>
-    {% if next_url %}<a href="{{ next_url }}" rel="next">Next &rarr;</a>{% endif %}
-  </nav>
+  {# ----- the most voted stations ----- #}
+  {% if top %}
+    <section>
+      <h2>Most popular in {{ country.name }}</h2>
+
+      <ul class="scroller">
+        {% for s in top %}
+          <li>
+            <a class="art-card" href="{{ url_for('station', uuid=s.stationuuid) }}">
+              <div class="art-card-wash" style="background-image: url('{{ s.wash }}')" aria-hidden="true"></div>
+              <img src="{{ s.art }}" alt="" width="72" height="72" loading="lazy" data-fallback="{{ url_for('static', filename='img/station-art.webp') }}">
+
+              <div class="art-card-text">
+                <h3>{{ s.name }}</h3>
+                <span>{{ s.votes or 0 }} votes{% if s.bitrate %} &middot; {{ s.bitrate }} kbps{% endif %}</span>
+              </div>
+            </a>
+          </li>
+        {% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+
+  {# ----- what this country plays ----- #}
+  {% if genres %}
+    <section>
+      <h2>What {{ country.name }} plays</h2>
+      <p class="hint">The genres that come back most often from this country.</p>
+
+      <p class="chips chips-light">
+        {% for g in genres %}
+          <a class="chip" href="{{ url_for('search', tag=g, country=country.iso_3166_1) }}">{{ g }}</a>
+        {% endfor %}
+      </p>
+    </section>
+  {% endif %}
+
+  {# ----- every station on this page ----- #}
+  {% if stations %}
+    <section>
+      <h2>{% if page > 1 %}Stations, page {{ page }}{% else %}More stations{% endif %}</h2>
+
+      <ul class="cards">
+        {% for s in stations %}
+          <li>
+            <a class="card station-card" href="{{ url_for('station', uuid=s.stationuuid) }}">
+              <img class="card-art" src="{{ s.art }}" alt="" width="56" height="56" loading="lazy" data-fallback="{{ url_for('static', filename='img/station-art.webp') }}">
+
+              <h3>{{ s.name }}</h3>
+              <span class="count">{{ s.codec or "stream" }}{% if s.bitrate %} &middot; {{ s.bitrate }} kbps{% endif %}</span>
+
+              {% if s.tag_list %}
+                <span class="card-tags">{{ s.tag_list[:3]|join(" · ") }}</span>
+              {% endif %}
+            </a>
+          </li>
+        {% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+
+  {% if prev_url or next_url %}
+    <nav class="pagination" aria-label="Pages">
+      {% if prev_url %}<a class="pill pill-link" href="{{ prev_url }}" rel="prev">&larr; Previous</a>{% endif %}
+      <span class="pill pill-current">Page {{ page }}</span>
+      {% if next_url %}<a class="pill pill-link" href="{{ next_url }}" rel="next">Next &rarr;</a>{% endif %}
+    </nav>
+  {% endif %}
+
 {% endif %}
+
+
+{# ----- keep travelling ----- #}
+{% if neighbours %}
+  <section class="nearby">
+    <h2>More of {{ continent }}</h2>
+
+    <ul class="scroller">
+      {% for c in neighbours %}
+        <li>
+          <a class="card country-card" href="{{ url_for('country', code=c.iso_3166_1) }}">
+            <img class="flag" src="https://flagcdn.com/w80/{{ c.iso_3166_1|lower }}.png"
+                 alt="" width="80" height="60" loading="lazy">
+            <h3>{{ c.name }}</h3>
+            <span class="count">{{ c.stationcount }} stations</span>
+          </a>
+        </li>
+      {% endfor %}
+    </ul>
+  </section>
+{% endif %}
+
 {% endblock %}

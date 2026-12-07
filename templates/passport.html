@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+{#
+  passport.html - the passport itself (Jad).
+
+  Variables passed by passport() in app.py:
+    holder      the username, printed on the data page
+    issued      when the first stamp was earned, or None
+    stamps      every stamp, newest first
+    continents  {"name", "slug", "collected", "total", "percent",
+                "missing", "badge_earned"} per continent
+    badges      {"label", "earned"}
+    collected / total  countries stamped, and how many there are
+    mrz         the two machine readable lines
+#}
+
+{% block body_class %}dark-top{% endblock %}
+
+{% block title %}My passport - Radio Passport{% endblock %}
+{% block description %}Your radio passport: a stamp for every country you have listened to for thirty seconds.{% endblock %}
+
+
+{# ----- the data page ----- #}
+{% block full %}
+<section class="datapage">
+  <div class="datapage-inner">
+
+    <span class="datapage-crest" aria-hidden="true">{% include "_logo.html" %}</span>
+
+    <h1 class="visually-hidden">My passport</h1>
+    <p class="datapage-type">Passport &middot; Radio Passport</p>
+
+    <dl class="datapage-fields">
+      <div>
+        <dt>Holder</dt>
+        <dd class="datapage-name">{{ holder }}</dd>
+      </div>
+      <div>
+        <dt>Issued</dt>
+        <dd>{% if issued %}{{ issued.strftime("%d %b %Y") }}{% else %}Unissued{% endif %}</dd>
+      </div>
+      <div>
+        <dt>Countries</dt>
+        <dd>{{ "%03d"|format(collected) }} <span>of {{ total }}</span></dd>
+      </div>
+      <div>
+        <dt>Authority</dt>
+        <dd>Radio Passport</dd>
+      </div>
+    </dl>
+
+    {% if not stamps %}
+      <p class="datapage-empty">
+        This passport has no stamps yet, so it counts for nothing. Listen to
+        any station for thirty seconds and it is issued.
+      </p>
+      <p><a class="btn btn-big" href="{{ url_for('roulette') }}">Spin the wheel</a></p>
+    {% endif %}
+
+    <p class="mrz" aria-hidden="true">
+      {% for line in mrz %}<span>{{ line }}</span>{% endfor %}
+    </p>
+  </div>
+</section>
+{% endblock %}
+
+
+{% block content %}
+
+{# ----- the stamps themselves ----- #}
+{% if stamps %}
+  <h2>Stamps</h2>
+  <p class="hint">{{ collected }} of {{ total }} countries, newest first.</p>
+
+  {# A short list of angles, reused along the row, so the page looks
+     hand stamped without a random number anywhere. #}
+  {% set tilts = [-2.4, 1.6, -1.1, 2.2, -1.9, 0.9] %}
+
+  <ul class="stamp-sheet">
+    {% for stamp in stamps %}
+      <li>
+        <a class="ink-stamp" style="transform: rotate({{ tilts[loop.index0 % 6] }}deg)"
+           href="{{ url_for('country', code=stamp.country_code) }}">
+
+          <span class="ink-top">{{ stamp.country_name }}</span>
+          <span class="ink-code">{{ stamp.country_code }}</span>
+          <span class="ink-station">{{ stamp.station_name }}</span>
+          <span class="ink-date">{{ stamp.earned_at.strftime("%d %b %Y") }}</span>
+        </a>
+      </li>
+    {% endfor %}
+  </ul>
+{% endif %}
+
+
+{# ----- the continents, each with its own ring ----- #}
+<h2>Continents</h2>
+
+<ul class="rings">
+  {% for c in continents %}
+    <li class="ring-card">
+      <span class="meter" style="--progress: {{ c.percent }}" aria-hidden="true">
+        <span class="meter-hole">{{ c.percent }}%</span>
+      </span>
+
+      <h3>{{ c.name }}</h3>
+      <p class="count">{{ c.collected }} of {{ c.total }}</p>
+
+      {% if not c.badge_earned %}
+        <p class="ring-hint">One station here unlocks the badge.</p>
+        <a class="action-pill small" href="{{ url_for('continent_spin', slug=c.slug) }}">
+          Spin {{ c.name }}
+        </a>
+      {% endif %}
+    </li>
+  {% endfor %}
+</ul>
+
+
+{# ----- badges as medals ----- #}
+<h2>Badges</h2>
+
+<ul class="medals">
+  {% for badge in badges %}
+    <li class="medal{% if not badge.earned %} locked{% endif %}">
+      <span class="medal-disc" aria-hidden="true">
+        {% if badge.earned %}&#9733;{% else %}&#128274;{% endif %}
+      </span>
+      <span class="medal-ribbon" aria-hidden="true"></span>
+      <span class="medal-label">{{ badge.label }}</span>
+    </li>
+  {% endfor %}
+</ul>
+
+
+{# ----- what is left, folded away per continent ----- #}
+<h2>Still to collect</h2>
+
+{% for c in continents %}
+  {% if c.missing %}
+    <details class="missing">
+      <summary>
+        <span>{{ c.name }}</span>
+        <span class="count">{{ c.missing|length }} left</span>
+      </summary>
+
+      <ul class="mosaic">
+        {% for country in c.missing %}
+          <li>
+            <a class="mosaic-tile" href="{{ url_for('country', code=country.iso_3166_1) }}">
+              <img src="https://flagcdn.com/w160/{{ country.iso_3166_1|lower }}.png"
+                   alt="" width="160" height="120" loading="lazy">
+              <span class="mosaic-name">{{ country.name }}</span>
+              <span class="mosaic-count">{{ country.stationcount }}</span>
+            </a>
+          </li>
+        {% endfor %}
+      </ul>
+    </details>
+  {% endif %}
+{% endfor %}
+
+{% endblock %}
