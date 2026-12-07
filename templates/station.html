@@ -1,97 +1,161 @@
-
 {% extends "base.html" %}
 {#
-  station.html - plain working version (Emmanuel). Jad restyles it.
+  station.html - one station: the now playing banner, the details and more
+  stations from the same country (Jad).
 
-  Variable passed by station() in app.py:
+  Variables passed by station() in app.py:
     station  dict with stationuuid, name, url_resolved, favicon, country,
              countrycode, tags, tag_list, language, codec, bitrate, votes,
              clickcount, lastcheckok, homepage
+    art      the square picture: the station's own logo, or our default tile
+    art_wash the picture used blurred behind it: the logo, or the country flag
+    nearby   other stations from the same country, each with its own "art"
 #}
 
+{% block body_class %}dark-top{% endblock %}
+
 {% block title %}{{ station.name }} - Radio Passport{% endblock %}
+{% block description %}Listen live to {{ station.name }}{% if station.country %} from {{ station.country }}{% endif %} and stamp it into your radio passport.{% endblock %}
+
+
+{# ----- the banner runs the full width of the screen ----- #}
+{% block full %}
+<section class="now-playing player-panel"
+         data-station-uuid="{{ station.stationuuid }}"
+         data-logged-in="{{ 'yes' if current_user else 'no' }}">
+
+  {# The same picture, blown up and blurred, is the background. That is
+     why every station page takes its colour from its own artwork. #}
+  <div class="now-playing-wash" style="background-image: url('{{ art_wash }}')" aria-hidden="true"></div>
+
+  <div class="now-playing-inner">
+
+    <img class="artwork" src="{{ art }}" alt="" width="220" height="220"
+           fetchpriority="high" data-fallback="{{ url_for('static', filename='img/station-art.webp') }}">
+
+    <div class="now-playing-text">
+
+      <p class="live"><span class="live-dot" aria-hidden="true"></span> Live radio</p>
+
+      <h1>{{ station.name }}</h1>
+
+      <p class="chips">
+        {% if station.country %}
+          <a class="chip chip-country" href="{{ url_for('country', code=station.countrycode) }}">
+            {% if station.countrycode %}
+              <img src="https://flagcdn.com/w40/{{ station.countrycode|lower }}.png"
+                   alt="" width="20" height="15">
+            {% endif %}
+            {{ station.country }}
+          </a>
+        {% endif %}
+
+        {% for t in station.tag_list[:4] %}
+          <a class="chip" href="{{ url_for('search', tag=t) }}">{{ t }}</a>
+        {% endfor %}
+      </p>
+
+      {% if not station.lastcheckok %}
+        <p class="panel-warning">This station failed its last online check, so it may not play.</p>
+      {% endif %}
+
+      <div class="player-controls">
+
+        {# The ring is a circle of colour behind the button; player.js sets
+           --progress from 0 to 100 as the seconds add up. #}
+        <div class="ring" id="ring" style="--progress: 0">
+          <button class="play-button" id="play" type="button" aria-label="Play this station">
+            <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l12 7-12 7z"/></svg>
+            <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>
+          </button>
+        </div>
+
+        {# Five bars that only move while sound is actually playing. #}
+        <div class="bars" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span>
+        </div>
+
+        <div class="player-meta">
+          <p class="stamped-chip" id="stamped-chip" hidden></p>
+          <p class="player-status" id="player-status" role="status">Press play to start listening.</p>
+
+          <label class="visually-hidden" for="volume">Volume</label>
+          <input id="volume" type="range" min="0" max="100" value="80">
+        </div>
+      </div>
+
+      <audio id="stream" preload="none" src="{{ station.url_resolved }}"></audio>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
 
 {% block content %}
-<article class="station">
 
-  <header class="station-header">
-    {% if station.favicon %}
-      <img src="{{ station.favicon }}" alt="" width="96" height="96" loading="lazy">
-    {% else %}
-      <span class="logo-placeholder" aria-hidden="true">📻</span>
-    {% endif %}
+{# ----- what you can do with it ----- #}
+{% block station_actions %}
+  {% include "_station_actions.html" %}
+{% endblock %}
 
-    <h1>{{ station.name }}</h1>
 
-    {% if station.country %}
-      <p class="country">
-        {% if station.countrycode %}
-          <a href="{{ url_for('search', country=station.countrycode) }}">{{ station.country }}</a>
-        {% else %}
-          {{ station.country }}
-        {% endif %}
-      </p>
-    {% endif %}
-  </header>
+{# ----- the facts, as one quiet row ----- #}
+<ul class="facts">
+  <li>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>
+    <span class="fact-label">Stream</span>
+    <span class="fact-value">{{ station.codec or "Unknown" }}{% if station.bitrate %} &middot; {{ station.bitrate }} kbps{% endif %}</span>
+  </li>
 
-  {% if not station.lastcheckok %}
-    <p class="warning" role="status">This station failed its last online check, so it may not play.</p>
+  {% if station.language %}
+    <li>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14 0 18M12 3c-3 3.5-3 14 0 18"/></svg>
+      <span class="fact-label">Language</span>
+      <span class="fact-value">{{ station.language }}</span>
+    </li>
   {% endif %}
 
-  <div class="player"
-       data-station-uuid="{{ station.stationuuid }}"
-       data-logged-in="{{ 'yes' if current_user else 'no' }}">
+  <li>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.5-7-9.5A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 7 3.5C19 15.5 12 20 12 20z"/></svg>
+    <span class="fact-label">Votes</span>
+    <span class="fact-value">{{ station.votes or 0 }}</span>
+  </li>
 
-    <audio id="stream" controls preload="none" src="{{ station.url_resolved }}">
-      Your browser can't play this stream.
-    </audio>
+  <li>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L19 7"/></svg>
+    <span class="fact-label">Plays</span>
+    <span class="fact-value">{{ station.clickcount or 0 }}</span>
+  </li>
 
-    <p id="player-status" class="player-status" role="status"></p>
-  </div>
+</ul>
 
-  <dl class="details">
 
-    {% if station.tag_list %}
-      <dt>Genres</dt>
-      <dd>
-        {% for t in station.tag_list %}
-          <a href="{{ url_for('search', tag=t) }}">{{ t }}</a>
-        {% endfor %}
-      </dd>
-    {% endif %}
+{# ----- more from the same country, each with its own artwork ----- #}
+{% if nearby %}
+  <section class="nearby">
+    <h2>More from {{ station.country }}</h2>
 
-    {% if station.language %}
-      <dt>Language</dt>
-      <dd>{{ station.language }}</dd>
-    {% endif %}
+    <ul class="scroller">
+      {% for s in nearby %}
+        <li>
+          <a class="art-card" href="{{ url_for('station', uuid=s.stationuuid) }}">
+            <div class="art-card-wash" style="background-image: url('{{ s.wash }}')" aria-hidden="true"></div>
 
-    <dt>Quality</dt>
-    <dd>
-      {{ station.codec or "Unknown format" }}
-      {% if station.bitrate %} &middot; {{ station.bitrate }} kbps{% endif %}
-    </dd>
+            <img src="{{ s.art }}" alt="" width="72" height="72" loading="lazy" data-fallback="{{ url_for('static', filename='img/station-art.webp') }}">
 
-    {% if station.homepage and (station.homepage.startswith("http://") or station.homepage.startswith("https://")) %}
-      <dt>Website</dt>
-      <dd><a href="{{ station.homepage }}" target="_blank" rel="noopener noreferrer">Visit the station's website</a></dd>
-    {% endif %}
+            <div class="art-card-text">
+              <h3>{{ s.name }}</h3>
+              <span>{{ s.codec or "stream" }}{% if s.bitrate %} &middot; {{ s.bitrate }} kbps{% endif %}</span>
+            </div>
+          </a>
+        </li>
+      {% endfor %}
+    </ul>
+  </section>
+{% endif %}
 
-  </dl>
-
-  {# ===== STATION ACTIONS =====
-     Michael: Favorites and Journeys functionality.
-     Shared station actions are included below. #}
-
-  {% block station_actions %}
-    {% include "_station_actions.html" %}
-  {% endblock %}
-
-  {# ===== END STATION ACTIONS ===== #}
-
-  <p><a href="{{ url_for('search') }}">&larr; Back to search</a></p>
-
-</article>
 {% endblock %}
+
 
 {% block scripts %}
   <script src="{{ url_for('static', filename='player.js') }}"></script>

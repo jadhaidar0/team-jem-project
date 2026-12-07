@@ -1,163 +1,155 @@
-
 {% extends "base.html" %}
+{#
+  journey.html - one journey, as a boarding pass (Jad, over Michael's routes).
 
-{% block title %}{{ journey.title }}{% endblock %}
+  Variables passed by journey_detail() in app.py:
+    journey    the Journey row
+    stops      its stops in order, each with .art and .country_name added
+    countries  how many different countries the journey visits
+    errors     validation messages from a failed rename
+    data       what was typed, to refill the rename form
+#}
+
+{% block title %}{{ journey.title }} - Radio Passport{% endblock %}
 
 {% block content %}
 
-<h1>{{ journey.title }}</h1>
+{# ----- the pass ----- #}
+<article class="pass">
 
-{% if journey.description %}
-    <p>{{ journey.description }}</p>
-{% endif %}
-
-<p>Saved stations: {{ stops|length }}</p>
-
-<section class="journey-edit">
-
-    <h2>Edit Journey</h2>
-
-    <form method="post"
-          action="{{ url_for('journeys_edit', journey_id=journey.id) }}"
-          novalidate>
-
-        <label for="title">Journey title</label>
-
-        <input type="text"
-               id="title"
-               name="title"
-               value="{{ data.get('title', '') }}"
-               required>
-
-        <p>Maximum 80 characters.</p>
-
-        {% if errors.get('title') %}
-            <span class="error">
-                {{ errors['title'] }}
-            </span>
-        {% endif %}
-
-        <label for="description">Description</label>
-
-        <textarea id="description"
-                  name="description"
-                  rows="3">{{ data.get('description', '') }}</textarea>
-
-        <p>Maximum 500 characters.</p>
-
-        {% if errors.get('description') %}
-            <span class="error">
-                {{ errors['description'] }}
-            </span>
-        {% endif %}
-
-        <button type="submit">
-            Save Journey Changes
-        </button>
-
-    </form>
-
-</section>
-
-<hr>
-
-<h2>Journey Stops</h2>
-
-{% if stops %}
-
-    <div class="journey-stops">
-
-        {% for stop in stops %}
-
-            <article class="journey-stop">
-
-                <h3>
-                    {{ stop.position }}.
-                    <a href="{{ url_for('station', uuid=stop.station_uuid) }}">
-                        {{ stop.station_name }}
-                    </a>
-                </h3>
-
-                {% if stop.favicon %}
-
-                    <img src="{{ stop.favicon }}"
-                         alt="{{ stop.station_name }} logo"
-                         width="60"
-                         height="60"
-                         loading="lazy">
-
-                {% endif %}
-
-                {% if stop.country_code %}
-                    <p>Country: {{ stop.country_code }}</p>
-                {% endif %}
-
-                <form method="post"
-                      action="{{ url_for('journeys_move_stop',
-                          journey_id=journey.id,
-                          stop_id=stop.id) }}">
-
-                    <button type="submit"
-                            name="direction"
-                            value="up"
-                            {% if loop.first %}disabled{% endif %}>
-                        Move Up
-                    </button>
-
-                    <button type="submit"
-                            name="direction"
-                            value="down"
-                            {% if loop.last %}disabled{% endif %}>
-                        Move Down
-                    </button>
-
-                </form>
-
-                <form method="post"
-                      action="{{ url_for('journeys_remove_stop',
-                          journey_id=journey.id,
-                          stop_id=stop.id) }}">
-
-                    <button type="submit">
-                        Remove Station
-                    </button>
-
-                </form>
-
-            </article>
-
-        {% endfor %}
-
+  <header class="pass-head">
+    <div>
+      <p class="kicker">Radio Passport &middot; boarding pass</p>
+      <h1>{{ journey.title }}</h1>
+      {% if journey.description %}<p class="pass-note">{{ journey.description }}</p>{% endif %}
     </div>
 
+    <dl class="pass-figures">
+      <div><dt>Stops</dt><dd>{{ stops|length }}</dd></div>
+      <div><dt>Countries</dt><dd>{{ countries }}</dd></div>
+    </dl>
+  </header>
+
+  {# A torn edge and a barcode, both drawn in CSS. #}
+  <div class="pass-perforation" aria-hidden="true"></div>
+
+  <div class="pass-foot">
+    <span class="barcode" aria-hidden="true"></span>
+
+    <div class="pass-actions">
+      {% if stops %}
+        <a class="btn" href="{{ url_for('station', uuid=stops[0].station_uuid) }}">Start the journey</a>
+      {% endif %}
+
+      <details class="action-details">
+        <summary class="action-pill">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 20h4l10-10-4-4L4 16z"/><path d="M14 6l4 4"/>
+          </svg>
+          Rename
+        </summary>
+
+        <div class="action-panel">
+          <form method="post" action="{{ url_for('journeys_edit', journey_id=journey.id) }}" novalidate>
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+            <label for="title">Title</label>
+            <input type="text" id="title" name="title" maxlength="80" required
+                   value="{{ data.get('title', '') }}">
+            {% if errors.get('title') %}<span class="error" role="alert">{{ errors['title'] }}</span>{% endif %}
+
+            <label for="description">Description</label>
+            <textarea id="description" name="description" rows="2" maxlength="500">{{ data.get('description', '') }}</textarea>
+            {% if errors.get('description') %}<span class="error" role="alert">{{ errors['description'] }}</span>{% endif %}
+
+            <button class="btn" type="submit">Save</button>
+          </form>
+        </div>
+      </details>
+
+      <form method="post" action="{{ url_for('journeys_delete', journey_id=journey.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="action-pill danger" type="submit">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M5 7h14M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>
+          </svg>
+          Delete journey
+        </button>
+      </form>
+    </div>
+  </div>
+</article>
+
+
+{# ----- the stops, down a line ----- #}
+{% if not stops %}
+  <div class="error-panel">
+    <h2>No stops yet</h2>
+    <p>Open any station and use <strong>Add to journey</strong> to drop it in here.</p>
+    <p>
+      <a class="btn" href="{{ url_for('roulette') }}">Spin the wheel</a>
+      <a class="btn" href="{{ url_for('search') }}">Search stations</a>
+    </p>
+  </div>
+
 {% else %}
+  <h2>The route</h2>
 
-    <p>This journey does not contain any stations yet.</p>
+  <ol class="timeline">
+    {% for stop in stops %}
+      <li class="timeline-stop">
 
+        <span class="timeline-number" aria-hidden="true">{{ loop.index }}</span>
+
+        <a class="timeline-body" href="{{ url_for('station', uuid=stop.station_uuid) }}">
+          <img class="timeline-art" src="{{ stop.art }}" alt="" width="48" height="48" loading="lazy"
+               data-fallback="{{ url_for('static', filename='img/station-art.webp') }}">
+
+          <span>
+            <strong>{{ stop.station_name }}</strong>
+            {% if stop.country_code %}
+              <span class="count">
+                <img class="mini-flag" src="https://flagcdn.com/w20/{{ stop.country_code|lower }}.png"
+                     alt="" width="18" height="14" loading="lazy">
+                {{ stop.country_name or stop.country_code }}
+              </span>
+            {% endif %}
+          </span>
+        </a>
+
+        <div class="timeline-tools">
+
+          <form method="post" action="{{ url_for('journeys_move_stop', journey_id=journey.id, stop_id=stop.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="direction" value="up">
+            <button class="icon-button" type="submit" {% if loop.first %}disabled{% endif %}
+                    title="Move up" aria-label="Move {{ stop.station_name }} up">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+            </button>
+          </form>
+
+          <form method="post" action="{{ url_for('journeys_move_stop', journey_id=journey.id, stop_id=stop.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="direction" value="down">
+            <button class="icon-button" type="submit" {% if loop.last %}disabled{% endif %}
+                    title="Move down" aria-label="Move {{ stop.station_name }} down">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12l7 7 7-7"/></svg>
+            </button>
+          </form>
+
+          <form method="post" action="{{ url_for('journeys_remove_stop', journey_id=journey.id, stop_id=stop.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="icon-button danger" type="submit"
+                    title="Remove from journey" aria-label="Remove {{ stop.station_name }} from this journey">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+            </button>
+          </form>
+        </div>
+      </li>
+    {% endfor %}
+  </ol>
 {% endif %}
 
-<p>
-    <a href="{{ url_for('search') }}">
-        Explore Radio Stations
-    </a>
-</p>
-
-<hr>
-
-<form method="post"
-      action="{{ url_for('journeys_delete', journey_id=journey.id) }}"
-      onsubmit="return confirm('Delete this journey and all its stations?');">
-
-    <button type="submit">
-        Delete Journey
-    </button>
-
-</form>
-
-<p>
-    <a href="{{ url_for('journeys') }}">
-        Back to My Journeys
-    </a>
-</p>
+<p><a href="{{ url_for('journeys') }}">&larr; All journeys</a></p>
 
 {% endblock %}

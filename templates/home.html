@@ -1,38 +1,203 @@
 {% extends "base.html" %}
 {#
-  home.html - plain start page (Emmanuel). Jad adds the roulette and the final design.
-  Variable: popular_countries = list of {"name", "iso_3166_1", "stationcount"}
-            (empty if the API is down)
+  home.html - start page (Jad).
+
+  Variables passed by home() in app.py:
+    popular_countries  list of {"name", "iso_3166_1", "stationcount"}
+                       (empty if the API is down)
+    progress           when logged in: {"collected", "total", "percent",
+                       "stamps", "has_more"}; otherwise None
 #}
 
+{# The hero is dark, so this page starts with a transparent header. #}
+{% block body_class %}dark-top{% endblock %}
+
+{% block title %}Radio Passport - travel the world through live radio{% endblock %}
+{% block description %}Listen to live radio from any country and collect a passport stamp for every country you hear.{% endblock %}
+
+{# The hero photograph is the biggest thing on the page, and the browser only
+   finds it inside the stylesheet, so tell it to start loading straight away.
+   The media attribute means a phone preloads the small copy, not both. #}
+{% block head %}
+  <link rel="preload" as="image" media="(min-width: 601px)"
+        href="{{ url_for('static', filename='img/hero.webp') }}">
+  <link rel="preload" as="image" media="(max-width: 600px)"
+        href="{{ url_for('static', filename='img/hero-small.webp') }}">
+{% endblock %}
+
+
+{# ----- the hero sits outside the centred column so it fills the screen ----- #}
+{% block full %}
+<section class="hero">
+  <div class="hero-inner">
+    <p class="hero-kicker">Live radio from every corner of the world</p>
+
+    <h1>Travel the world<br>through live radio</h1>
+
+    <p class="hero-lead">Tune into a station anywhere on earth, listen for thirty
+       seconds, and the country lands in your passport.</p>
+
+    <form class="search hero-search" action="{{ url_for('search') }}" method="get" role="search">
+      <label class="visually-hidden" for="q">Search stations</label>
+      <input id="q" type="search" name="q" placeholder="Search stations, cities, genres..." maxlength="60">
+      <button type="submit">Search</button>
+    </form>
+
+    <p class="hero-links">
+      <a href="{{ url_for('countries') }}">Browse all countries</a>
+      <a href="{{ url_for('genres') }}">Popular genres</a>
+    </p>
+  </div>
+</section>
+{% endblock %}
+
+
 {% block content %}
-<h1>Travel the world through live radio</h1>
 
-<form class="search" action="{{ url_for('search') }}" method="get">
-  <input type="text" name="q" placeholder="Search stations..." maxlength="60">
-  <button type="submit">Search</button>
-</form>
+{# ----- the passport band: one column, a carousel that loops on its own -----
+     Logged in it shows the countries already stamped, otherwise the busiest
+     countries, so the band is never empty. #}
 
+{% if progress and progress.stamps %}
+  {% set band_items = progress.stamps %}
+{% else %}
+  {% set band_items = popular_countries %}
+{% endif %}
+
+{% if band_items %}
+<section class="passport-band">
+
+  <header class="band-head">
+    {% if progress and progress.stamps %}
+      <p class="kicker">Your passport</p>
+      <h2>{{ progress.collected }} {{ "country" if progress.collected == 1 else "countries" }} stamped</h2>
+      <p>Every country you listen to for thirty seconds is pressed into your
+         passport and kept. {{ progress.total - progress.collected }} still to go.</p>
+
+      <div class="progress-track">
+        <div class="progress-fill" style="width: {{ progress.percent }}%"></div>
+      </div>
+
+      <a class="btn" href="{{ url_for('passport') }}">
+        {% if progress.has_more %}View all {{ progress.collected }} stamps{% else %}Open my passport{% endif %}
+      </a>
+
+    {% elif progress %}
+      <p class="kicker">Your passport</p>
+      <h2>Your passport is empty</h2>
+      <p>Play any station for thirty seconds and its country is stamped. Here are
+         the countries with the most stations to start with.</p>
+      <a class="btn" href="{{ url_for('roulette') }}">Find me a station</a>
+
+    {% else %}
+      <p class="kicker">Collect the world</p>
+      <h2>Start your passport</h2>
+      <p>Create an account and every country you listen to for thirty seconds is
+         stamped and kept, with badges at five, ten and twenty five countries and
+         one for every continent.</p>
+      <a class="btn" href="{{ url_for('signup') }}">Create an account</a>
+    {% endif %}
+  </header>
+
+  {# The list is repeated so the strip can slide by exactly one copy and
+     start again with no visible jump. Only the first copy is read aloud. #}
+  <div class="marquee">
+    <div class="marquee-track">
+      {% for copy in range(4) %}
+        <ul class="marquee-list" {% if copy %}aria-hidden="true"{% endif %}>
+          {% for item in band_items %}
+            {% set code = item.country_code if progress and progress.stamps else item.iso_3166_1 %}
+            {% set name = item.country_name if progress and progress.stamps else item.name %}
+            <li>
+              <a class="card carousel-card{% if progress and progress.stamps %} earned{% endif %}"
+                 href="{{ url_for('country', code=code) }}"
+                 {% if copy %}tabindex="-1"{% endif %}>
+                <img src="https://flagcdn.com/w80/{{ code|lower }}.png"
+                     alt="" width="80" height="60" loading="lazy">
+                <h3>{{ name }}</h3>
+                {% if progress and progress.stamps %}
+                  <span class="count">{{ item.station_name }}</span>
+                {% else %}
+                  <span class="count">{{ item.stationcount }} stations</span>
+                {% endif %}
+              </a>
+            </li>
+          {% endfor %}
+        </ul>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endif %}
+
+
+{# ----- roulette. The link works on its own; the wheel takes over when
+        JavaScript is available. ----- #}
+<section class="roulette-band">
+  <div>
+    <h2>Radio roulette</h2>
+    {% if current_user %}
+      <p>Spin the wheel and it picks a country you have not stamped yet, then a
+         station inside it.</p>
+    {% else %}
+      <p>Spin the wheel and it drops you on a random station somewhere in the
+         world.</p>
+    {% endif %}
+  </div>
+
+  <a class="btn btn-big" id="spin-button" href="{{ url_for('roulette') }}">Spin the wheel</a>
+</section>
+
+
+{# ----- popular countries ----- #}
 {% if popular_countries %}
-  <section class="popular-countries">
+  <section>
     <h2>Popular countries</h2>
-    <ul>
+    <p class="hint">The countries with the most live stations right now.</p>
+
+    <ul class="cards">
       {% for c in popular_countries %}
-        <li><a href="{{ url_for('country', code=c.iso_3166_1) }}">{{ c.name }}</a></li>
+        <li>
+          <a class="card country-card" href="{{ url_for('country', code=c.iso_3166_1) }}">
+            <img class="flag"
+                 src="https://flagcdn.com/w80/{{ c.iso_3166_1|lower }}.png"
+                 alt="" width="80" height="60" loading="lazy">
+
+            <h3>{{ c.name }}</h3>
+            <span class="count">{{ c.stationcount }} stations</span>
+          </a>
+        </li>
       {% endfor %}
     </ul>
   </section>
+{% else %}
+  <section class="error-panel">
+    <h2>The station list is unavailable</h2>
+    <p>The radio directory is not answering right now, so the country list could
+       not be loaded. Search still works, and the list comes back on its own.</p>
+  </section>
 {% endif %}
 
-<p>
-  <a href="{{ url_for('countries') }}">All countries</a> &middot;
-  <a href="{{ url_for('genres') }}">Popular genres</a>
-</p>
 
-<section class="roulette">
-  <h2>Radio roulette</h2>
-  <p>Not sure where to go? Spin, and the roulette drops you on a station in a
-     country you have not stamped yet.</p>
-  <a class="btn" href="{{ url_for('roulette') }}">Spin the globe</a>
-</section>
+{# ----- the wheel itself, empty until the button is pressed ----- #}
+<dialog id="wheel-dialog" class="wheel-dialog">
+  <h2 id="wheel-title">Spinning the globe</h2>
+
+  <div class="wheel-stage">
+    <div class="wheel-pointer" aria-hidden="true"></div>
+    <div class="wheel" id="wheel" aria-hidden="true"></div>
+  </div>
+
+  <p class="wheel-result" id="wheel-result" role="status">Loading countries...</p>
+
+  <form method="dialog">
+    <button class="btn remove" value="close">Close</button>
+  </form>
+</dialog>
+
+{% endblock %}
+
+
+{% block scripts %}
+  <script src="{{ url_for('static', filename='roulette.js') }}"></script>
 {% endblock %}

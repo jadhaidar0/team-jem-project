@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{#
+  legal.html - where the data comes from and what this site does not own (Jad).
+  No variables: the page is static text.
+#}
+
+{% block title %}Legal and credits - Radio Passport{% endblock %}
+{% block description %}Where Radio Passport gets its station data, what it does not own, and how to ask for a station to be removed.{% endblock %}
+
+{% block content %}
+<article class="prose">
+
+  <h1>Legal and credits</h1>
+
+  <p class="hint">Last updated 7 December 2026.</p>
+
+  <h2>We do not own or broadcast any radio</h2>
+  <p>Radio Passport is a directory and a player. It does not own, host, record,
+     re-encode or rebroadcast any of the audio you hear. When you press play,
+     your browser connects straight to the broadcaster's own streaming server,
+     exactly as it would if you typed that address yourself. Nothing passes
+     through our server, and nothing is stored.</p>
+  <p>All rights in the audio, the station names and the station logos belong to
+     the broadcasters.</p>
+
+  <h2>Where the station list comes from</h2>
+  <p>Stations, countries and genres come from
+     <a href="https://www.radio-browser.info" target="_blank" rel="noopener noreferrer">Radio Browser</a>,
+     a free community maintained directory of internet radio stations. We query
+     its public API and keep the country and genre lists in memory for a day so
+     we do not ask for the same list repeatedly. We do not edit the entries, and
+     a station that disappears from Radio Browser disappears from here.</p>
+  <p>Country flags are served by
+     <a href="https://flagcdn.com" target="_blank" rel="noopener noreferrer">FlagCDN</a>.
+     Flags are shown to identify countries and nothing more.</p>
+
+  <h2>Broadcasters: how to have a station removed</h2>
+  <p>If you represent a station and do not want it listed, the entry has to be
+     corrected at the source, because this site only mirrors what the directory
+     publishes. Removing it from
+     <a href="https://www.radio-browser.info" target="_blank" rel="noopener noreferrer">Radio Browser</a>
+     removes it from Radio Passport within a day. If you would like it hidden
+     here sooner, write to Group 06 through the course and we will take it out
+     by hand.</p>
+
+  <h2>Your account and your data</h2>
+  <p>An account stores a username, a hashed password, and the stations and
+     countries you choose to keep: favorites, journeys and passport stamps. The
+     password is never stored in a readable form. A single session cookie keeps
+     you logged in. Nothing is sold, shared or sent anywhere else, and there is
+     no advertising or third party tracking on this site.</p>
+
+  <h2>No warranty</h2>
+  <p>Streams are provided by third parties and can be offline, moved or wrong at
+     any moment. Radio Passport makes no promise that a station works, and is not
+     responsible for what a broadcaster transmits.</p>
+
+  <h2>About this project</h2>
+  <p>Radio Passport is coursework for GIN446 Web Programming at USEK, built by
+     Group 06. It is not a commercial service.</p>
+
+</article>
+{% endblock %}

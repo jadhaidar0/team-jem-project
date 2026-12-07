@@ -1,0 +1,36 @@
+{#
+  _auth_panel.html - the dark half of the login and sign up pages (Jad).
+  Uses "numbers" from the context processor in app.py, which may be None
+  when the radio directory is unreachable.
+#}
+<aside class="auth-panel">
+  <div class="auth-panel-wash" aria-hidden="true"></div>
+
+  <div class="auth-panel-inner">
+    <span class="auth-logo">{% include "_logo.html" %}<span>Radio Passport</span></span>
+
+    <p class="auth-line">{{ line }}</p>
+
+    <ul class="auth-points">
+      <li>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg>
+        A stamp for every country you listen to for thirty seconds
+      </li>
+      <li>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19L19 5M7 5h12v12"/></svg>
+        Journeys: your own running order of stations
+      </li>
+      <li>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.5-7-9.5A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 7 3.5C19 15.5 12 20 12 20z"/></svg>
+        Favourites, with your own note and rating
+      </li>
+    </ul>
+
+    {% if numbers %}
+      <p class="auth-numbers">
+        <strong>{{ numbers.stations }}</strong> stations in
+        <strong>{{ numbers.countries }}</strong> countries, live right now.
+      </p>
+    {% endif %}
+  </div>
+</aside>

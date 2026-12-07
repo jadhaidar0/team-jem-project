@@ -1,92 +1,162 @@
 {% extends "base.html" %}
 {#
-  passport.html - the passport page (Jad).
+  passport.html - the passport itself (Jad).
 
   Variables passed by passport() in app.py:
-    groups     list of (continent, countries) pairs; each country is
-               {"name", "iso_3166_1", "stationcount"}
-    stamps     the user's stamps, newest first
-    stamped    dict of country code -> Stamp, for the countries already earned
-    badges     list of {"label", "earned"}
-    collected  int, number of countries stamped
-    total      int, number of countries in total
-
-  Flags come from flagcdn.com, which serves one image per country code.
-  Emoji flags were not used because Windows does not draw them.
+    holder      the username, printed on the data page
+    issued      when the first stamp was earned, or None
+    stamps      every stamp, newest first
+    continents  {"name", "slug", "collected", "total", "percent",
+                "missing", "badge_earned"} per continent
+    badges      {"label", "earned"}
+    collected / total  countries stamped, and how many there are
+    mrz         the two machine readable lines
 #}
 
-{% block title %}My Passport - Radio Passport{% endblock %}
+{% block body_class %}dark-top{% endblock %}
+
+{% block title %}My passport - Radio Passport{% endblock %}
+{% block description %}Your radio passport: a stamp for every country you have listened to for thirty seconds.{% endblock %}
+
+
+{# ----- the data page ----- #}
+{% block full %}
+<section class="datapage">
+  <div class="datapage-inner">
+
+    <span class="datapage-crest" aria-hidden="true">{% include "_logo.html" %}</span>
+
+    <h1 class="visually-hidden">My passport</h1>
+    <p class="datapage-type">Passport &middot; Radio Passport</p>
+
+    <dl class="datapage-fields">
+      <div>
+        <dt>Holder</dt>
+        <dd class="datapage-name">{{ holder }}</dd>
+      </div>
+      <div>
+        <dt>Issued</dt>
+        <dd>{% if issued %}{{ issued.strftime("%d %b %Y") }}{% else %}Unissued{% endif %}</dd>
+      </div>
+      <div>
+        <dt>Countries</dt>
+        <dd>{{ "%03d"|format(collected) }} <span>of {{ total }}</span></dd>
+      </div>
+      <div>
+        <dt>Authority</dt>
+        <dd>Radio Passport</dd>
+      </div>
+    </dl>
+
+    {% if not stamps %}
+      <p class="datapage-empty">
+        This passport has no stamps yet, so it counts for nothing. Listen to
+        any station for thirty seconds and it is issued.
+      </p>
+      <p><a class="btn btn-big" href="{{ url_for('roulette') }}">Spin the wheel</a></p>
+    {% endif %}
+
+    <p class="mrz" aria-hidden="true">
+      {% for line in mrz %}<span>{{ line }}</span>{% endfor %}
+    </p>
+  </div>
+</section>
+{% endblock %}
+
 
 {% block content %}
-<h1>My Passport</h1>
 
-<p>{{ collected }} of {{ total }} countries stamped. Listen to a station for 30
-   seconds to stamp its country.</p>
-
-<p><a class="btn" href="{{ url_for('roulette') }}">Spin the globe</a></p>
-
-{# ----- the stamps already collected, repeated at the top ----- #}
-<h2>My stamps</h2>
-
+{# ----- the stamps themselves ----- #}
 {% if stamps %}
-  <ul class="stamp-grid">
+  <h2>Stamps</h2>
+  <p class="hint">{{ collected }} of {{ total }} countries, newest first.</p>
+
+  {# A short list of angles, reused along the row, so the page looks
+     hand stamped without a random number anywhere. #}
+  {% set tilts = [-2.4, 1.6, -1.1, 2.2, -1.9, 0.9] %}
+
+  <ul class="stamp-sheet">
     {% for stamp in stamps %}
-      <li class="stamp earned">
-        <a href="{{ url_for('country', code=stamp.country_code) }}">
-          <img class="flag"
-               src="https://flagcdn.com/w40/{{ stamp.country_code|lower }}.png"
-               alt="" width="40" height="30" loading="lazy">
+      <li>
+        <a class="ink-stamp" style="transform: rotate({{ tilts[loop.index0 % 6] }}deg)"
+           href="{{ url_for('country', code=stamp.country_code) }}">
 
-          <span class="stamp-code">{{ stamp.country_code }}</span>
-          <span class="stamp-name">{{ stamp.country_name }}</span>
+          <span class="ink-top">{{ stamp.country_name }}</span>
+          <span class="ink-code">{{ stamp.country_code }}</span>
+          <span class="ink-station">{{ stamp.station_name }}</span>
+          <span class="ink-date">{{ stamp.earned_at.strftime("%d %b %Y") }}</span>
         </a>
-
-        <span class="stamp-station">{{ stamp.station_name }}</span>
-        <span class="stamp-date">{{ stamp.earned_at.strftime("%d %b %Y") }}</span>
       </li>
     {% endfor %}
   </ul>
-{% else %}
-  <p>No stamps yet. Open any station and listen for 30 seconds to earn your first one.</p>
 {% endif %}
 
-{# ----- badges ----- #}
-<h2>Badges</h2>
-<ul class="badges">
-  {% for badge in badges %}
-    <li class="badge {% if badge.earned %}earned{% else %}locked{% endif %}">
-      {{ badge.label }}
+
+{# ----- the continents, each with its own ring ----- #}
+<h2>Continents</h2>
+
+<ul class="rings">
+  {% for c in continents %}
+    <li class="ring-card">
+      <span class="meter" style="--progress: {{ c.percent }}" aria-hidden="true">
+        <span class="meter-hole">{{ c.percent }}%</span>
+      </span>
+
+      <h3>{{ c.name }}</h3>
+      <p class="count">{{ c.collected }} of {{ c.total }}</p>
+
+      {% if not c.badge_earned %}
+        <p class="ring-hint">One station here unlocks the badge.</p>
+        <a class="action-pill small" href="{{ url_for('continent_spin', slug=c.slug) }}">
+          Spin {{ c.name }}
+        </a>
+      {% endif %}
     </li>
   {% endfor %}
 </ul>
 
-{# ----- every country, so it is clear what is left ----- #}
-<h2>All countries</h2>
 
-{% for continent, members in groups %}
-  <section class="continent">
-    <h3>{{ continent }}</h3>
+{# ----- badges as medals ----- #}
+<h2>Badges</h2>
 
-    <ul class="stamp-grid">
-      {% for c in members %}
-        {% set stamp = stamped.get(c.iso_3166_1) %}
+<ul class="medals">
+  {% for badge in badges %}
+    <li class="medal{% if not badge.earned %} locked{% endif %}">
+      <span class="medal-disc" aria-hidden="true">
+        {% if badge.earned %}&#9733;{% else %}&#128274;{% endif %}
+      </span>
+      <span class="medal-ribbon" aria-hidden="true"></span>
+      <span class="medal-label">{{ badge.label }}</span>
+    </li>
+  {% endfor %}
+</ul>
 
-        <li class="stamp {% if stamp %}earned{% else %}empty{% endif %}">
-          <a href="{{ url_for('country', code=c.iso_3166_1) }}">
-            <img class="flag"
-                 src="https://flagcdn.com/w40/{{ c.iso_3166_1|lower }}.png"
-                 alt="" width="40" height="30" loading="lazy">
 
-            <span class="stamp-code">{{ c.iso_3166_1 }}</span>
-            <span class="stamp-name">{{ c.name }}</span>
-          </a>
+{# ----- what is left, folded away per continent ----- #}
+<h2>Still to collect</h2>
 
-          {% if stamp %}
-            <span class="stamp-station">{{ stamp.station_name }}</span>
-          {% endif %}
-        </li>
-      {% endfor %}
-    </ul>
-  </section>
+{% for c in continents %}
+  {% if c.missing %}
+    <details class="missing">
+      <summary>
+        <span>{{ c.name }}</span>
+        <span class="count">{{ c.missing|length }} left</span>
+      </summary>
+
+      <ul class="mosaic">
+        {% for country in c.missing %}
+          <li>
+            <a class="mosaic-tile" href="{{ url_for('country', code=country.iso_3166_1) }}">
+              <img src="https://flagcdn.com/w160/{{ country.iso_3166_1|lower }}.png"
+                   alt="" width="160" height="120" loading="lazy">
+              <span class="mosaic-name">{{ country.name }}</span>
+              <span class="mosaic-count">{{ country.stationcount }}</span>
+            </a>
+          </li>
+        {% endfor %}
+      </ul>
+    </details>
+  {% endif %}
 {% endfor %}
+
 {% endblock %}

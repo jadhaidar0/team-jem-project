@@ -1,53 +1,78 @@
-
 {% extends "base.html" %}
-{% block title %}Sign up{% endblock %}
+{#
+  signup.html - creating an account (Jad, over Michael's route).
+  Variables: errors (dict per field), data (what was typed)
 
-{% block content %}
+  The checklist under the password is ticked live by auth.js. The rules
+  it checks are the same three that validators.py enforces on the server.
+#}
 
-<h1>Create an account</h1>
+{% block body_class %}flush{% endblock %}
 
-<form method="post" action="{{ url_for('signup') }}" novalidate class="auth">
+{% block title %}Create an account - Radio Passport{% endblock %}
 
-  <label>Username
-    <input type="text"
-       name="username"
-       value="{{ data.get('username', '') }}"
-       minlength="3"
-       autocomplete="username"
-       required>
-  </label>
+{% block full %}
+<div class="auth-split">
 
-  {% if errors.get('username') %}
-    <span class="error">{{ errors['username'] }}</span>
-  {% endif %}
+  {% set line = "Start a passport and collect the world, one thirty second listen at a time." %}
+  {% include "_auth_panel.html" %}
 
-  <small>Username must contain 3 to 20 letters, numbers or underscores.</small>
+  <section class="auth-form">
+    <h1>Create an account</h1>
+    <p>It takes a username and a password. Nothing else.</p>
 
-  <label>Password
-    <input type="password" name="password"
-           minlength="8"
-           autocomplete="new-password" required>
-  </label>
+    <form method="post" action="{{ url_for('signup') }}" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
-  {% if errors.get('password') %}
-    <span class="error">{{ errors['password'] }}</span>
-  {% endif %}
+      <label for="username">Username</label>
+      <span class="field">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>
+        <input type="text" id="username" name="username" autocomplete="username"
+               value="{{ data.get('username','') }}" minlength="3" maxlength="20" required>
+      </span>
+      <span class="hint">3 to 20 letters, numbers or underscores.</span>
+      {% if errors.get('username') %}<span class="error" role="alert">{{ errors['username'] }}</span>{% endif %}
 
-  <small>Password must contain at least 8 characters, one number and one special character.</small>
+      <label for="password">Password</label>
+      <span class="field">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+        <input type="password" id="password" name="password" autocomplete="new-password"
+               minlength="8" required>
 
-  <label>Confirm password
-    <input type="password" name="confirm"
-           autocomplete="new-password" required>
-  </label>
+        <button class="reveal" type="button" data-reveal="password"
+                aria-label="Show password" title="Show password">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.6"/></svg>
+        </button>
+      </span>
 
-  {% if errors.get('confirm') %}
-    <span class="error">{{ errors['confirm'] }}</span>
-  {% endif %}
+      <ul class="rules" id="password-rules">
+        <li data-rule="length"><span class="tick" aria-hidden="true"></span>At least 8 characters</li>
+        <li data-rule="digit"><span class="tick" aria-hidden="true"></span>One number</li>
+        <li data-rule="special"><span class="tick" aria-hidden="true"></span>One special character</li>
+      </ul>
 
-  <button type="submit">Sign up</button>
+      {% if errors.get('password') %}<span class="error" role="alert">{{ errors['password'] }}</span>{% endif %}
 
-</form>
+      <label for="confirm">Confirm password</label>
+      <span class="field">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><path d="M9.5 15l1.7 1.7 3.3-3.4"/></svg>
+        <input type="password" id="confirm" name="confirm" autocomplete="new-password" required>
 
-<p>Already have an account? <a href="{{ url_for('login') }}">Log in</a>.</p>
+        <button class="reveal" type="button" data-reveal="confirm"
+                aria-label="Show password" title="Show password">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.6"/></svg>
+        </button>
+      </span>
+      {% if errors.get('confirm') %}<span class="error" role="alert">{{ errors['confirm'] }}</span>{% endif %}
 
+      <button class="btn" type="submit">Create account</button>
+    </form>
+
+    <p class="auth-swap">Already have one? <a href="{{ url_for('login') }}">Log in</a>.</p>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+  <script src="{{ url_for('static', filename='auth.js') }}"></script>
 {% endblock %}

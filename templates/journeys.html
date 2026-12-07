@@ -1,108 +1,85 @@
-
 {% extends "base.html" %}
+{#
+  journeys.html - the list of journeys (Jad, over Michael's routes).
 
-{% block title %}My Journeys{% endblock %}
+  Variables passed by journeys() in app.py:
+    journeys  the user's journeys, newest first, each with .stops and the
+              .flags list the route works out
+    errors    validation messages from a failed create
+    data      what was typed, to refill the form
+#}
+
+{% block title %}My journeys - Radio Passport{% endblock %}
 
 {% block content %}
+<h1>My journeys</h1>
+<p>A journey is a running order of stations: a trip you build yourself and
+   play from the top.</p>
 
-<h1>My Journeys</h1>
+{# ----- making a new one ----- #}
+<section class="card create-card">
+  <h2>New journey</h2>
 
-<p>Create and manage your personal radio journeys.</p>
+  <form method="post" action="{{ url_for('journeys_create') }}" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
-<section class="journey-create">
+    <label for="title">Title</label>
+    <input type="text" id="title" name="title" maxlength="80" required
+           value="{{ data.get('title', '') }}" placeholder="A night around the Mediterranean">
+    {% if errors.get('title') %}<span class="error" role="alert">{{ errors['title'] }}</span>{% endif %}
 
-    <h2>Create a Journey</h2>
+    <label for="description">Description <span class="hint">(optional)</span></label>
+    <textarea id="description" name="description" rows="2" maxlength="500"
+              placeholder="What this trip is about">{{ data.get('description', '') }}</textarea>
+    {% if errors.get('description') %}<span class="error" role="alert">{{ errors['description'] }}</span>{% endif %}
 
-    <form method="post"
-          action="{{ url_for('journeys_create') }}"
-          novalidate>
-
-        <label for="title">Journey title</label>
-
-        <input type="text"
-               id="title"
-               name="title"
-               value="{{ data.get('title', '') }}"
-               placeholder="Around the World"
-               required>
-
-        <p>Maximum 80 characters.</p>
-
-        {% if errors.get('title') %}
-            <span class="error">
-                {{ errors['title'] }}
-            </span>
-        {% endif %}
-
-        <label for="description">Description</label>
-
-        <textarea id="description"
-                  name="description"
-                  rows="4"
-                  placeholder="Describe your journey...">{{ data.get('description', '') }}</textarea>
-
-        <p>Maximum 500 characters.</p>
-
-        {% if errors.get('description') %}
-            <span class="error">
-                {{ errors['description'] }}
-            </span>
-        {% endif %}
-
-        <button type="submit">
-            Create Journey
-        </button>
-
-    </form>
-
+    <button class="btn" type="submit">Create journey</button>
+  </form>
 </section>
 
-<hr>
 
-<h2>Your Journeys</h2>
-
-{% if journeys %}
-
-    <p>Total journeys: {{ journeys|length }}</p>
-
-    <div class="journeys-list">
-
-        {% for journey in journeys %}
-
-            <article class="journey-card">
-
-                <h3>
-                    <a href="{{ url_for(
-                        'journey_detail',
-                        journey_id=journey.id
-                    ) }}">
-                        {{ journey.title }}
-                    </a>
-                </h3>
-
-                {% if journey.description %}
-                    <p>{{ journey.description }}</p>
-                {% endif %}
-
-                <p>Stations: {{ journey.stops|length }}</p>
-
-                <a href="{{ url_for(
-                    'journey_detail',
-                    journey_id=journey.id
-                ) }}">
-                    Open Journey
-                </a>
-
-            </article>
-
-        {% endfor %}
-
-    </div>
+{% if not journeys %}
+  <div class="error-panel">
+    <h2>No journeys yet</h2>
+    <p>Make one above, then add stations to it from any station page.</p>
+    <p><a class="btn" href="{{ url_for('roulette') }}">Find a first station</a></p>
+  </div>
 
 {% else %}
+  <h2>{{ journeys|length }} journey{{ "" if journeys|length == 1 else "s" }}</h2>
 
-    <p>You have not created any journeys yet.</p>
+  <ul class="cards">
+    {% for j in journeys %}
+      <li>
+        <a class="card journey-card" href="{{ url_for('journey_detail', journey_id=j.id) }}">
 
+          {# The countries it visits, so each journey looks like itself. #}
+          <span class="flag-strip">
+            {% if j.flags %}
+              {% for code in j.flags[:6] %}
+                <img src="https://flagcdn.com/w40/{{ code|lower }}.png"
+                     alt="" width="28" height="21" loading="lazy">
+              {% endfor %}
+              {% if j.flags|length > 6 %}<span class="count">+{{ j.flags|length - 6 }}</span>{% endif %}
+            {% else %}
+              <span class="hint">No stops yet</span>
+            {% endif %}
+          </span>
+
+          <h3>{{ j.title }}</h3>
+
+          <span class="count">
+            {{ j.stops|length }} stop{{ "" if j.stops|length == 1 else "s" }}
+            &middot; {{ j.flags|length }} countr{{ "y" if j.flags|length == 1 else "ies" }}
+          </span>
+
+          {% if j.description %}
+            <span class="card-tags">{{ j.description }}</span>
+          {% endif %}
+        </a>
+      </li>
+    {% endfor %}
+  </ul>
 {% endif %}
 
 {% endblock %}

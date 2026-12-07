@@ -1,20 +1,63 @@
 {% extends "base.html" %}
 {#
-  genres.html - plain working version (Emmanuel). Jad restyles it.
-  Variable: genres = list of {"name", "stationcount"}, most popular first (50)
+  genres.html - browse by genre (Jad).
+
+  Variables passed by genres() in app.py:
+    tiles  the eight biggest genres: {"name", "stationcount", "colour"}
+    rest   everything else: {"name", "stationcount"}
 #}
 
-{% block title %}Genres - Radio Passport{% endblock %}
+{% block title %}Popular genres - Radio Passport{% endblock %}
+{% block description %}Browse live radio by genre, from pop and news to ambient, jazz and chillout.{% endblock %}
 
 {% block content %}
-<h1>Popular genres</h1>
+<div class="page-head">
+  <div>
+    <h1>Genres</h1>
+    <p>What the world is playing right now, by number of live stations.</p>
+  </div>
 
-<ul class="genre-list">
-  {% for g in genres %}
-    <li>
-      <a href="{{ url_for('search', tag=g.name) }}">{{ g.name }}</a>
-      <span class="count">({{ g.stationcount }} stations)</span>
-    </li>
-  {% endfor %}
-</ul>
+  <a class="btn" href="{{ url_for('genre_surprise') }}">Surprise me</a>
+</div>
+
+{% if tiles %}
+  <ul class="genre-tiles">
+    {% for g in tiles %}
+      <li>
+        <a class="genre-tile" style="background: {{ g.colour }}"
+           href="{{ url_for('search', tag=g.name) }}">
+
+          <span class="genre-tile-name">{{ g.name }}</span>
+          <span class="genre-tile-count">{{ g.stationcount }} stations</span>
+
+          {# The mark, tilted into the corner. Decoration only. #}
+          <span class="genre-tile-glyph" aria-hidden="true">{% include "_logo.html" %}</span>
+        </a>
+      </li>
+    {% endfor %}
+  </ul>
+{% endif %}
+
+{% if rest %}
+  <h2>Everything else</h2>
+
+  <ul class="genre-cloud">
+    {% for g in rest %}
+      <li>
+        <a class="genre" href="{{ url_for('search', tag=g.name) }}">
+          {{ g.name }}
+          <span class="count">{{ g.stationcount }}</span>
+        </a>
+      </li>
+    {% endfor %}
+  </ul>
+{% endif %}
+
+{% if not tiles and not rest %}
+  <div class="error-panel">
+    <h2>The genre list is unavailable</h2>
+    <p>The directory is not answering right now. Search still works, and the
+       list comes back on its own.</p>
+  </div>
+{% endif %}
 {% endblock %}
