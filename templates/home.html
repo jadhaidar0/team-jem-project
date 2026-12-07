@@ -29,5 +29,10 @@
   <a href="{{ url_for('genres') }}">Popular genres</a>
 </p>
 
-{# Jad: radio roulette goes here. #}
+<section class="roulette">
+  <h2>Radio roulette</h2>
+  <p>Not sure where to go? Spin, and the roulette drops you on a station in a
+     country you have not stamped yet.</p>
+  <a class="btn" href="{{ url_for('roulette') }}">Spin the globe</a>
+</section>
 {% endblock %}

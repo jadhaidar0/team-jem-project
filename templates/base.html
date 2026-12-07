@@ -14,6 +14,7 @@
       
       
       {% if current_user %}
+        <a href="{{ url_for('passport') }}">My Passport</a>
         <a href="{{ url_for('favorites') }}">My Favorites</a>
         <a href="{{ url_for('journeys') }}">My Journeys</a>
         <span class="who">{{ current_user.username }}</span>
@@ -36,5 +37,6 @@
     {% endwith %}
     {% block content %}{% endblock %}
   </main>
+  {% block scripts %}{% endblock %}
 </body>
 </html>

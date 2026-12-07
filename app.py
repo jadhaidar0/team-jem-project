@@ -10,14 +10,16 @@ Run locally: python -m flask run --debug
 
 import logging
 import os
+import random
 from functools import wraps
 
 from flask import (Flask, render_template, request, redirect, url_for,
-                   session, flash, abort)
+                   session, flash, abort, jsonify)
 from werkzeug.security import generate_password_hash, check_password_hash
 from sqlalchemy.exc import IntegrityError
 
-from models import db, User, FavoriteStation, Journey, JourneyStop
+from models import (db, User, FavoriteStation, Journey, JourneyStop,
+                    ListenSession, Stamp, utcnow)
 import api_client
 from validators import (
     validate_signup,
@@ -386,6 +388,245 @@ def station(uuid):
         "station.html",
         station=data
     )
+
+
+
+# ---------- passport: listening and stamps ---------------------------
+
+# A stamp is earned after this many seconds of listening.
+STAMP_SECONDS = 30
+
+# The player starts its own count a moment before the server writes the row
+# below, and the claim takes time to travel back, so the server would see
+# about 29.6 seconds for a full 30 second listen. These two seconds cover
+# that gap. The check still stops anyone claiming a stamp straight away.
+TIMING_ALLOWANCE = 2
+
+
+@app.route("/listen/start", methods=["POST"])
+def listen_start():
+    """The player calls this when audio starts. The server records the
+    time itself, so the browser can never decide how long you listened."""
+
+    user_id = session.get("user_id")
+
+    if user_id is None:
+        return jsonify(error="Please log in to collect stamps."), 401
+
+    station_uuid, error = validate_uuid(
+        request.form.get("station_uuid", "")
+    )
+
+    if error:
+        return jsonify(error=error), 400
+
+    # The browser sends only the station id. We look the country up here,
+    # so nobody can claim a country by typing it into the request.
+    station = api_client.get_station(station_uuid)
+
+    if station is None:
+        return jsonify(error="Station not found."), 404
+
+    listen = ListenSession(
+        user_id=user_id,
+        station_uuid=station_uuid,
+        station_name=station["name"],
+        country_code=(station["countrycode"] or "").upper(),
+        country_name=station["country"] or ""
+    )
+
+    db.session.add(listen)
+    db.session.commit()
+
+    return jsonify(session_id=listen.id)
+
+
+@app.route("/listen/stamp", methods=["POST"])
+def listen_stamp():
+    """Called once the player has been running for 30 seconds. The server
+    checks the clock and the country against its own listen session."""
+
+    user_id = session.get("user_id")
+
+    if user_id is None:
+        return jsonify(error="Please log in to collect stamps."), 401
+
+    # filter_by user_id as well as id: you can only claim your own session.
+    listen = ListenSession.query.filter_by(
+        id=request.form.get("session_id", type=int),
+        user_id=user_id
+    ).first()
+
+    if listen is None:
+        return jsonify(error="No listening session found."), 404
+
+    seconds = (utcnow() - listen.started_at).total_seconds()
+
+    if seconds < STAMP_SECONDS - TIMING_ALLOWANCE:
+        return jsonify(earned=False, reason="too_soon")
+
+    if not listen.country_code:
+        return jsonify(earned=False, reason="no_country")
+
+    stamp = Stamp(
+        user_id=user_id,
+        country_code=listen.country_code,
+        country_name=listen.country_name,
+        station_name=listen.station_name
+    )
+
+    db.session.add(stamp)
+
+    try:
+        db.session.commit()
+    except IntegrityError:
+        # The unique constraint refused it: this country is already stamped.
+        db.session.rollback()
+        return jsonify(earned=False, reason="already")
+
+    return jsonify(
+        earned=True,
+        country_code=stamp.country_code,
+        country_name=stamp.country_name
+    )
+
+
+# ---------- passport: the page -----------------------------------------
+
+# Badges earned by collecting this many countries.
+COUNTRY_BADGES = (5, 10, 25)
+
+
+@app.route("/passport")
+@login_required
+def passport():
+    """Show every country, with the stamped ones filled in."""
+
+    # Newest stamp first, for the collection shown at the top of the page.
+    stamps = Stamp.query.filter_by(
+        user_id=session["user_id"]
+    ).order_by(
+        Stamp.earned_at.desc()
+    ).all()
+
+    # Country code -> stamp, so the template can look a country up quickly.
+    stamped = {s.country_code: s for s in stamps}
+
+    groups = group_by_continent(
+        api_client.get_countries()
+    )
+
+    # How many countries are stamped on each continent, for the badges below.
+    per_continent = {}
+
+    for code in stamped:
+        name = continent_of(code)
+        per_continent[name] = per_continent.get(name, 0) + 1
+
+    badges = []
+
+    for number in COUNTRY_BADGES:
+        badges.append({
+            "label": str(number) + " countries",
+            "earned": len(stamped) >= number
+        })
+
+    # One badge per continent, earned by listening to a station there.
+    for continent, _ in groups:
+        badges.append({
+            "label": continent,
+            "earned": per_continent.get(continent, 0) > 0
+        })
+
+    total = sum(
+        len(members) for _, members in groups
+    )
+
+    return render_template(
+        "passport.html",
+        groups=groups,
+        stamps=stamps,
+        stamped=stamped,
+        badges=badges,
+        collected=len(stamped),
+        total=total
+    )
+
+
+# ---------- roulette ---------------------------------------------------
+
+# How many countries the roulette tries before giving up on a new country.
+ROULETTE_TRIES = 5
+
+
+@app.route("/roulette")
+def roulette():
+    """Send the listener straight to a random station, preferring a country
+    they have not stamped yet."""
+
+    # Only countries that actually have stations are worth spinning to.
+    choices = [
+        c for c in api_client.get_countries()
+        if c["stationcount"] > 0
+    ]
+
+    user_id = session.get("user_id")
+
+    if user_id:
+
+        stamped = {
+            s.country_code
+            for s in Stamp.query.filter_by(user_id=user_id).all()
+        }
+
+        missing = [
+            c for c in choices
+            if c["iso_3166_1"] not in stamped
+        ]
+
+        if missing:
+            choices = missing
+        else:
+            # Nothing left to collect, so the roulette goes back to the
+            # whole world instead of refusing to spin.
+            flash("Your passport is full. Spinning anywhere now.")
+
+    # A country can advertise stations that the search then drops, because
+    # the search only keeps working HTTPS ones. So try a few countries.
+    tries = random.sample(
+        choices, min(ROULETTE_TRIES, len(choices))
+    )
+
+    for choice in tries:
+
+        stations = api_client.search_stations(
+            countrycode=choice["iso_3166_1"],
+            order="random",
+            limit=1
+        )
+
+        if stations:
+            return redirect(
+                url_for(
+                    "station",
+                    uuid=stations[0]["stationuuid"]
+                )
+            )
+
+    # Those countries gave nothing: ask the API for any random station.
+    station = api_client.get_random_station()
+
+    if station:
+        return redirect(
+            url_for(
+                "station",
+                uuid=station["stationuuid"]
+            )
+        )
+
+    flash("The roulette could not find a station. Please try again.")
+
+    return redirect(url_for("home"))
 
 
 # ---------- error pages ----------------------------------------------

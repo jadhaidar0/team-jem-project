@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{#
+  passport.html - the passport page (Jad).
+
+  Variables passed by passport() in app.py:
+    groups     list of (continent, countries) pairs; each country is
+               {"name", "iso_3166_1", "stationcount"}
+    stamps     the user's stamps, newest first
+    stamped    dict of country code -> Stamp, for the countries already earned
+    badges     list of {"label", "earned"}
+    collected  int, number of countries stamped
+    total      int, number of countries in total
+
+  Flags come from flagcdn.com, which serves one image per country code.
+  Emoji flags were not used because Windows does not draw them.
+#}
+
+{% block title %}My Passport - Radio Passport{% endblock %}
+
+{% block content %}
+<h1>My Passport</h1>
+
+<p>{{ collected }} of {{ total }} countries stamped. Listen to a station for 30
+   seconds to stamp its country.</p>
+
+<p><a class="btn" href="{{ url_for('roulette') }}">Spin the globe</a></p>
+
+{# ----- the stamps already collected, repeated at the top ----- #}
+<h2>My stamps</h2>
+
+{% if stamps %}
+  <ul class="stamp-grid">
+    {% for stamp in stamps %}
+      <li class="stamp earned">
+        <a href="{{ url_for('country', code=stamp.country_code) }}">
+          <img class="flag"
+               src="https://flagcdn.com/w40/{{ stamp.country_code|lower }}.png"
+               alt="" width="40" height="30" loading="lazy">
+
+          <span class="stamp-code">{{ stamp.country_code }}</span>
+          <span class="stamp-name">{{ stamp.country_name }}</span>
+        </a>
+
+        <span class="stamp-station">{{ stamp.station_name }}</span>
+        <span class="stamp-date">{{ stamp.earned_at.strftime("%d %b %Y") }}</span>
+      </li>
+    {% endfor %}
+  </ul>
+{% else %}
+  <p>No stamps yet. Open any station and listen for 30 seconds to earn your first one.</p>
+{% endif %}
+
+{# ----- badges ----- #}
+<h2>Badges</h2>
+<ul class="badges">
+  {% for badge in badges %}
+    <li class="badge {% if badge.earned %}earned{% else %}locked{% endif %}">
+      {{ badge.label }}
+    </li>
+  {% endfor %}
+</ul>
+
+{# ----- every country, so it is clear what is left ----- #}
+<h2>All countries</h2>
+
+{% for continent, members in groups %}
+  <section class="continent">
+    <h3>{{ continent }}</h3>
+
+    <ul class="stamp-grid">
+      {% for c in members %}
+        {% set stamp = stamped.get(c.iso_3166_1) %}
+
+        <li class="stamp {% if stamp %}earned{% else %}empty{% endif %}">
+          <a href="{{ url_for('country', code=c.iso_3166_1) }}">
+            <img class="flag"
+                 src="https://flagcdn.com/w40/{{ c.iso_3166_1|lower }}.png"
+                 alt="" width="40" height="30" loading="lazy">
+
+            <span class="stamp-code">{{ c.iso_3166_1 }}</span>
+            <span class="stamp-name">{{ c.name }}</span>
+          </a>
+
+          {% if stamp %}
+            <span class="stamp-station">{{ stamp.station_name }}</span>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  </section>
+{% endfor %}
+{% endblock %}

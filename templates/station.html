@@ -38,15 +38,16 @@
     <p class="warning" role="status">This station failed its last online check, so it may not play.</p>
   {% endif %}
 
-  {# ===== PLAYER =====
-     Jad: replace this plain <audio> tag with your player.
-     Keep station.url_resolved as the stream source. #}
+  <div class="player"
+       data-station-uuid="{{ station.stationuuid }}"
+       data-logged-in="{{ 'yes' if current_user else 'no' }}">
 
-  <audio controls preload="none" src="{{ station.url_resolved }}">
-    Your browser can't play this stream.
-  </audio>
+    <audio id="stream" controls preload="none" src="{{ station.url_resolved }}">
+      Your browser can't play this stream.
+    </audio>
 
-  {# ===== END PLAYER ===== #}
+    <p id="player-status" class="player-status" role="status"></p>
+  </div>
 
   <dl class="details">
 
@@ -90,4 +91,8 @@
   <p><a href="{{ url_for('search') }}">&larr; Back to search</a></p>
 
 </article>
+{% endblock %}
+
+{% block scripts %}
+  <script src="{{ url_for('static', filename='player.js') }}"></script>
 {% endblock %}
