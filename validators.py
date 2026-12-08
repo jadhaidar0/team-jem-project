@@ -12,14 +12,14 @@ Usage in a route:
         return render_template("search.html", error=error), 400
 """
 
-import uuid
-import re
-QUERY_MIN_LENGTH = 1
-QUERY_MAX_LENGTH = 60
-TAG_MAX_LENGTH = 30
-PAGE_MIN = 1
-PAGE_MAX = 50
-PAGE_DEFAULT = 1
+import uuid #python uuid library
+import re #python's regular expression module
+QUERY_MIN_LENGTH = 1 #search is at least one character long
+QUERY_MAX_LENGTH = 60 #search is at most 60 charac
+TAG_MAX_LENGTH = 30 #tag (genre) max length is 30
+PAGE_MIN = 1 #minimum page number
+PAGE_MAX = 50 #maximum page number
+PAGE_DEFAULT = 1 #default page number
 
 
 def validate_query(q):
@@ -32,7 +32,7 @@ def validate_query(q):
     if len(q) > QUERY_MAX_LENGTH:
         return None, f"Search text must be {QUERY_MAX_LENGTH} characters or fewer."
     return q, None
-
+#this function validates the length of a search query: if none and in between min and max range
 
 def validate_country(code, countries):
     """Country code: must be in the list returned by get_countries().
@@ -43,29 +43,29 @@ def validate_country(code, countries):
     """
     if code is None or str(code).strip() == "":
         return None, None
-    code = str(code).strip().upper()
+    code = str(code).strip().upper() #if empty, returns none
 
     # Format check first: exactly two ASCII letters (ISO 3166-1 alpha-2).
     if len(code) != 2 or not all("A" <= ch <= "Z" for ch in code):
-        return None, "Country code must be 2 letters."
+        return None, "Country code must be 2 letters." #checks the country code format first
 
     # If the API was down, the list is empty: say so instead of
     # wrongly calling every code unknown.
     if not countries:
         return None, "Country list unavailable, please try again later."
 
-    allowed = set()
+    allowed = set() #build the set of allowed codes
     for country in countries or []:
         if isinstance(country, dict):
-            iso = country.get("iso_3166_1")
+            iso = country.get("iso_3166_1") #get the country code from the dictionary
         else:
-            iso = country
+            iso = country #or use the country code itself 
         if iso:
-            allowed.add(str(iso).upper())
+            allowed.add(str(iso).upper()) #add it to allowed
 
     if code not in allowed:
         return None, "Unknown country code."
-    return code, None
+    return code, None #check if the code entered as attribute is in the list of allowed codes
 
 
 def validate_tag(tag):
@@ -78,26 +78,26 @@ def validate_tag(tag):
     if len(tag) > TAG_MAX_LENGTH:
         return None, f"Genre must be {TAG_MAX_LENGTH} characters or fewer."
     return tag, None
-
+#checks if none and if within range of min and max
 
 def validate_page(page):
     """Page number: a whole number from 1 to 50, default 1."""
     if page is None or (isinstance(page, str) and page.strip() == ""):
-        return PAGE_DEFAULT, None
+        return PAGE_DEFAULT, None #return none if none or empty string, or spaces only string
     if isinstance(page, bool):
-        return None, "Page must be a whole number."
+        return None, "Page must be a whole number." #treating boolean to not think it is a page number (1)
     if isinstance(page, int):
-        number = page
+        number = page #if page is already an integer, return it as it is
     else:
         text = str(page).strip()
         # Only ASCII 0-9: str.isdigit() also accepts "²" (crashes int())
         # and other scripts' digits such as "٣".
         if not text or not all("0" <= ch <= "9" for ch in text):
-            return None, "Page must be a whole number."
+            return None, "Page must be a whole number." #check if it is between 0 and 9, every digit
         number = int(text)
-    if number < PAGE_MIN or number > PAGE_MAX:
+    if number < PAGE_MIN or number > PAGE_MAX: #check if it is between min and max
         return None, f"Page must be between {PAGE_MIN} and {PAGE_MAX}."
-    return number, None
+    return number, None #if all is clear, return the number
 
 
 def validate_uuid(value):
@@ -106,12 +106,12 @@ def validate_uuid(value):
     Returns the canonical lowercase string form on success.
     """
     if value is None:
-        return None, "Invalid station id."
+        return None, "Invalid station id." #if none, return invalid station
     try:
-        parsed = uuid.UUID(str(value).strip())
+        parsed = uuid.UUID(str(value).strip()) #read as UUID, the stripped value of the string
     except (ValueError, AttributeError, TypeError):
-        return None, "Invalid station id."
-    return str(parsed), None
+        return None, "Invalid station id." #catch value error (invalid UUID), Or attribute error (int value has no replace value), Or Type error (none)
+    return str(parsed), None #return parsed string
 
 
 # Michael: account, favourite and journey validators go below, same (value, error) style
